@@ -13,6 +13,7 @@
 This repository is public. Never commit internal host names, addresses, team or key identifiers, secret paths, or credentials, in files or commit messages. Site-specific settings belong in configuration or a private extension.
 
 - `npm run check:private` refuses names matched by a private list, read from `A2A_PRIVATE_PATTERNS` or `~/.config/a2a/private-patterns`. The list is never committed, because it would reveal the names. Without a list, the check is skipped.
+- Merging on GitHub writes a commit with your account's primary email. Turn on "Keep my email addresses private" in your GitHub email settings first, or land by fast-forward: `git push origin <branch>:main`.
 - CI also runs [gitleaks](https://github.com/gitleaks/gitleaks) over the full history.
 - Use `example.test` names and `198.51.100.0/24` addresses in tests and examples.
 

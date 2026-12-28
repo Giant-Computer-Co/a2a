@@ -32,7 +32,7 @@ for (const file of git("ls-files", "-z", "--cached", "--others", "--exclude-stan
 	scan(file, readFileSync(file, "utf8"));
 }
 try {
-	scan("commit messages", git("log", "--format=%an %ae %B"));
+	scan("commit messages", git("log", "--format=%an %ae %cn %ce %B", process.env.A2A_HISTORY || "HEAD"));
 } catch {
 	// No commits yet.
 }

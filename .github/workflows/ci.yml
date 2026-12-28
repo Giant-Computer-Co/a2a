@@ -27,6 +27,8 @@ jobs:
         env:
           # Empty for pull requests from forks, where the check is skipped.
           A2A_PRIVATE_PATTERNS: ${{ secrets.A2A_PRIVATE_PATTERNS }}
+          # Not the temporary merge commit GitHub makes for a pull request, which is never published to main.
+          A2A_HISTORY: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: npm test
       - run: npm run pack:release
   secrets:
