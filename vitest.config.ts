@@ -8,6 +8,7 @@ export default defineConfig({
 	test: { environment: "node", include: ["packages/*/test/**/*.test.ts"] },
 	resolve: {
 		alias: [
+			{ find: /^@giant-computer\/a2a-core$/, replacement: source("./packages/core/src/index.ts") },
 			{ find: /^@giant-computer\/a2a-durable$/, replacement: source("./packages/durable/src/index.ts") },
 			{
 				find: /^@giant-computer\/a2a-durable\/(litellm|send)$/,

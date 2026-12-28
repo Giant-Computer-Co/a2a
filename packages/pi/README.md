@@ -14,40 +14,27 @@ Download the tarball from the repository's releases first. Pi supplies the peer 
 
 ## Tools
 
-- `fleet_a2a_list_agents()`: discover agents and their skills.
-- `fleet_a2a_send_message(message, agent?, wait?, reply_to_message_id?)`: send text. By default it returns once the agent accepts the message, and any reply arrives later as a new message. `wait` blocks for the answer, up to 150 seconds; the remote work continues after that.
-- `fleet_a2a_register(description, skills, name?)`: start a listener and register this session, so it can receive messages and replies.
-- `fleet_a2a_deregister()`: remove the registration and stop the listener.
+- `a2a_list_agents()`: discover agents and their skills.
+- `a2a_send_message(message, agent?, wait?, reply_to_message_id?)`: send text. By default it returns once the agent accepts the message, and any reply arrives later as a new message. `wait` blocks for the answer, up to 150 seconds; the remote work continues after that.
+- `a2a_register(description, skills, name?)`: start a listener and register this session, so it can receive messages and replies.
+- `a2a_deregister()`: remove the registration and stop the listener.
 
 Listing and sending work without registering, but an unregistered session must set `wait` to get an answer. Loading the extension opens no port and contacts nothing.
 
 ## Configure
 
-| Variable | Meaning |
-| --- | --- |
-| `A2A_GATEWAY_ORIGIN` | HTTPS origin that serves `/a2a/<agent>/` and `/v1/agents`. Required |
-| `A2A_KEY_FILE` | File with the messaging key. Default `~/.config/a2a/key` |
-| `A2A_REGISTRY_ORIGIN` | HTTPS origin for registration. Required to register |
-| `A2A_ADMIN_KEY_FILE` | File with the registration key. Default `~/.config/a2a/admin-key` |
-| `A2A_TEAM_ID` | LiteLLM team granted discovery. Without it, no grant is made |
-| `A2A_PI_ORIGIN`, `A2A_PI_PORT` | HTTPS callback origin and local port, when a proxy fronts the listener |
-| `A2A_LOCAL_DOCKER=1` | Use a gateway in local Docker at `127.0.0.1:4000`; no other addresses allowed |
+Write `~/.config/a2a/config.json`, or set `A2A_CONFIG` to another path. The smallest useful file:
 
-Key files must be private (`chmod 600`). Without a proxy, the listener binds the private LAN address that routes directly to the registry, on a free port, over plain HTTP. Use a proxy outside a trusted network.
-
-To use your own secret store or routing, write a small extension:
-
-```ts
-import { a2aExtension, type Gateway } from "@giant-computer/a2a-pi";
-
-const gateway = (): Gateway => ({
-	origin: "https://a2a.example.com",
-	messagingKey: () => readKeyFromYourStore(),
-	registration: async () => ({ registryUrl, adminKey, teamId, listener: { host, port: 0 } }),
-});
-
-export default a2aExtension(gateway);
+```json
+{
+  "gateway": "https://a2a.example.com",
+  "credentials": { "provider": "file", "messagingKey": "~/.config/a2a/key" }
+}
 ```
+
+To register sessions, add `registry` and a `registrationKey`. See the [configuration reference](../core/README.md) for every setting and for OpenBao and command credentials. Changes apply after `/reload`.
+
+Without a proxy, a registered session listens on the private LAN address that routes directly to the registry, on a free port, over plain HTTP. Outside a trusted network, put an HTTPS proxy in front and give each session its own `A2A_PI_ORIGIN` (the proxy's origin) and `A2A_PI_PORT` (the local port) environment variables.
 
 ## Behavior
 

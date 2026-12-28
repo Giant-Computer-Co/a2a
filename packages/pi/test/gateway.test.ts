@@ -1,26 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { onTestFinished, test } from "vitest";
-import { a2aExtension, environmentGateway } from "../src/index.ts";
+import { parseConfig } from "@giant-computer/a2a-core";
+import { test } from "vitest";
+import { a2aExtension, configuredGateway } from "../src/index.ts";
 
-test("environment settings supply the origin and private key files", async () => {
-	const directory = mkdtempSync(join(tmpdir(), "a2a-gateway-"));
-	onTestFinished(() => rmSync(directory, { recursive: true }));
-	const key = join(directory, "key");
-	writeFileSync(key, "messaging-key\n", { mode: 0o600 });
-	const gateway = environmentGateway({ A2A_GATEWAY_ORIGIN: "https://a2a.lan.example.test", A2A_KEY_FILE: key });
-	assert.equal(gateway.origin, "https://a2a.lan.example.test");
-	assert.equal(await gateway.messagingKey(), "messaging-key");
-	await assert.rejects(gateway.registration(), /A2A_REGISTRY_ORIGIN/);
-	const local = environmentGateway({ A2A_LOCAL_DOCKER: "1", A2A_ADMIN_KEY_FILE: key, A2A_TEAM_ID: "team" });
-	const access = await local.registration();
-	assert.deepEqual(
-		[access.registryUrl, access.adminKey, access.teamId],
-		["http://127.0.0.1:4000", "messaging-key", "team"],
+const print = (key: string) => [process.execPath, "-p", `'${key}'`];
+const credentials = { provider: "command", messagingKey: print("messaging"), registrationKey: print("registration") };
+
+test("the config supplies addresses, keys and grants", async () => {
+	const gateway = configuredGateway(
+		parseConfig({ localDocker: true, teamId: "team", accessGroupId: "group", credentials }),
+		{},
 	);
-	assert.throws(() => environmentGateway({}), /A2A_GATEWAY_ORIGIN/);
+	assert.equal(await gateway.messagingKey(), "messaging");
+	assert.deepEqual(await gateway.registration(), {
+		registryUrl: "http://127.0.0.1:4000",
+		listener: { host: "127.0.0.1", port: 0, localDocker: true },
+		teamId: "team",
+		accessGroupId: "group",
+		adminKey: "registration",
+	});
+});
+
+test("a session that cannot be reached never fetches the registration key", async () => {
+	const config = parseConfig({ gateway: "https://a2a.lan.example.test", credentials });
+	config.credentials.get = async () => assert.fail("key was fetched");
+	await assert.rejects(configuredGateway(config, {}).registration(), /registry is required/);
 });
 
 test("a gateway is not consulted until a tool needs it", async () => {
@@ -37,6 +41,6 @@ test("a gateway is not consulted until a tool needs it", async () => {
 		on() {},
 	} as unknown as Parameters<ReturnType<typeof a2aExtension>>[0]);
 	assert.equal(calls, 0);
-	await assert.rejects(tools.fleet_a2a_list_agents.execute("1", {}), /not configured/);
+	await assert.rejects(tools.a2a_list_agents.execute("1", {}), /not configured/);
 	assert.equal(calls, 1);
 });

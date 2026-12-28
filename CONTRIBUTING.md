@@ -5,6 +5,7 @@
 - **Use the official SDK.** Check what `@a2a-js/sdk` exports before writing protocol code. Any workaround needs a reason, a test and a condition for removing it.
 - **Fix shared code here,** not in a copy. Applications install releases and import only public exports.
 - **Keep changes small** and test behavior, not implementation.
+- **Credential providers** implement `CredentialProvider` in `packages/core` and need no plugin loading. One that needs a large SDK belongs in its own package. Errors must never include keys, server responses or command output.
 - **Tests stay local.** They use local listeners and no credentials or external services.
 
 ## Private information
@@ -21,7 +22,7 @@ All packages share one version and are released together; do not mix versions. W
 
 - package names, exports and supported Pi versions
 - tool names, parameters and defaults
-- configuration variables and the `Gateway` interface
+- the config file, environment variables, and the `Gateway` and `CredentialProvider` interfaces
 - `a2a-durable`'s stored format
 
 The message envelope has its own version in its identifier. Change it only when the format changes; prefer adding optional fields.

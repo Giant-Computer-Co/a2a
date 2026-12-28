@@ -5,7 +5,7 @@ import { automaticAgentName } from "./agent-name.ts";
 import { createA2AClient } from "./client.ts";
 import { registrationLifecycle } from "./deregister.ts";
 import { type Envelope, inbox } from "./envelope.ts";
-import { environmentGateway, type Gateway, type PublishedListener } from "./gateway.ts";
+import { configuredGateway, type Gateway, type PublishedListener } from "./gateway.ts";
 import { registerAgent } from "./register.ts";
 import { startHelloServer } from "./server.ts";
 import { sessionReply } from "./session-reply.ts";
@@ -15,8 +15,8 @@ export function a2aExtension(gateway: () => Gateway): (pi: ExtensionAPI) => void
 	return (pi) => install(pi, gateway);
 }
 
-/** Configured from environment variables; see the README. */
-export default a2aExtension(() => environmentGateway());
+/** Configured from ~/.config/a2a/config.json; see the README. */
+export default a2aExtension(() => configuredGateway());
 
 function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 	const registration = registrationLifecycle();
@@ -29,7 +29,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 	let agentName: string | undefined;
 	let changing = false;
 	let stopping = false;
-	const participantTools = ["fleet_a2a_deregister"];
+	const participantTools = ["a2a_deregister"];
 
 	function updateTools() {
 		const active = pi.getActiveTools().filter((name) => !participantTools.includes(name));
@@ -54,10 +54,10 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 
 	pi.registerTool(
 		defineTool({
-			name: "fleet_a2a_register",
+			name: "a2a_register",
 			label: "Register this agent",
 			description:
-				"Join the fleet A2A network as this visible pi session. Starts its listener, creates its card and grants fleet discovery automatically. Name defaults to machine-repo-branch-random; optionally override it. Supply description and skills; existing names are never overwritten.",
+				"Join the A2A network as this visible pi session. Starts its listener, creates its card and lets other agents discover it. Name defaults to machine-repo-branch-random; optionally override it. Supply description and skills; existing names are never overwritten.",
 			parameters: Type.Object({
 				name: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
 				description: Type.String({ minLength: 1, maxLength: 1000 }),
@@ -133,9 +133,9 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 	);
 	pi.registerTool(
 		defineTool({
-			name: "fleet_a2a_list_agents",
+			name: "a2a_list_agents",
 			label: "List agents",
-			description: "Discover fleet agents and their skills. No registration required.",
+			description: "Discover agents on the A2A network and their skills. No registration required.",
 			parameters: Type.Object({}),
 			async execute(_id, _params, signal) {
 				const agents = await consumer().list(signal);
@@ -145,14 +145,12 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 	);
 	pi.registerTool(
 		defineTool({
-			name: "fleet_a2a_send_message",
+			name: "a2a_send_message",
 			label: "Send message to agent",
 			description:
-				"Send a text message to a fleet agent. By default returns once the agent accepts it, without an answer; a reply arrives later as a new message if this session is registered. Set wait to true to block for the answer, for example when this session is not registered or the agent cannot send messages. To answer a received message, pass its reply_to_message_id.",
+				"Send a text message to another agent. By default returns once the agent accepts it, without an answer; a reply arrives later as a new message if this session is registered. Set wait to true to block for the answer, for example when this session is not registered or the agent cannot send messages. To answer a received message, pass its reply_to_message_id.",
 			parameters: Type.Object({
-				agent: Type.Optional(
-					Type.String({ description: "Agent name from fleet_a2a_list_agents. Omit when replying." }),
-				),
+				agent: Type.Optional(Type.String({ description: "Agent name from a2a_list_agents. Omit when replying." })),
 				message: Type.String(),
 				wait: Type.Optional(Type.Boolean({ description: "Block until the agent answers. Default false." })),
 				reply_to_message_id: Type.Optional(
@@ -186,10 +184,10 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 	);
 	pi.registerTool(
 		defineTool({
-			name: "fleet_a2a_deregister",
+			name: "a2a_deregister",
 			label: "Deregister this agent",
 			description:
-				"Leave the fleet A2A network: remove this runtime's registration/grant and stop its listener. Pi keeps running. Safe to repeat.",
+				"Leave the A2A network: remove this runtime's registration/grant and stop its listener. Pi keeps running. Safe to repeat.",
 			parameters: Type.Object({}),
 			async execute(_id, _params, signal) {
 				if (stopping || changing) throw new Error("Registration state is changing; wait for it to finish");

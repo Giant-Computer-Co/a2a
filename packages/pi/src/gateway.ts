@@ -1,6 +1,5 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { consumerOrigin, readPrivateFile, registrationNetwork } from "./network.ts";
+import { type A2AConfig, cachedKey, loadConfig } from "@giant-computer/a2a-core";
+import { sessionListener } from "./network.ts";
 
 /** A listener made reachable at an address other than its own, such as through a host's proxy. */
 export type PublishedListener = {
@@ -27,7 +26,7 @@ export type RegistrationAccess = {
 	}): Promise<PublishedListener>;
 };
 
-/** Everything site-specific: addresses, credentials and routing. Implement this to use your own secret store. */
+/** Everything site-specific: addresses, credentials and routing. */
 export type Gateway = {
 	/** Origin that serves `/a2a/<agent>/` and `/v1/agents`. */
 	origin: string;
@@ -38,20 +37,18 @@ export type Gateway = {
 	registration(signal?: AbortSignal): Promise<RegistrationAccess>;
 };
 
-/** Gateway settings from environment variables, with keys in private files. */
-export function environmentGateway(env: NodeJS.ProcessEnv = process.env): Gateway {
-	const file = (name: string, fallback: string) => env[name] ?? join(homedir(), ".config/a2a", fallback);
+/** The gateway described by the config file. A session's own callback address comes from its environment. */
+export function configuredGateway(config: A2AConfig = loadConfig(), env: NodeJS.ProcessEnv = process.env): Gateway {
 	return {
-		origin: consumerOrigin(env),
-		messagingKey: () => readPrivateFile(file("A2A_KEY_FILE", "key")),
-		async registration() {
-			const { registryUrl, listener } = await registrationNetwork(env);
-			return {
-				registryUrl,
-				listener,
-				teamId: env.A2A_TEAM_ID,
-				adminKey: readPrivateFile(file("A2A_ADMIN_KEY_FILE", "admin-key")),
-			};
+		origin: config.gateway,
+		messagingKey: cachedKey(config.credentials, "messaging"),
+		refreshRejectedKey: true,
+		async registration(signal) {
+			// Check the route first, so a session that cannot be reached never fetches the registration key.
+			const listener = await sessionListener(config, { origin: env.A2A_PI_ORIGIN, port: env.A2A_PI_PORT });
+			const { value: adminKey } = await config.credentials.get("registration", signal);
+			const { registry = config.gateway, teamId, accessGroupId } = config;
+			return { registryUrl: registry, listener, teamId, accessGroupId, adminKey };
 		},
 	};
 }

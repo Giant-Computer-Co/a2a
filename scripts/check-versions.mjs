@@ -16,6 +16,8 @@ for (const { directory, manifest } of packages) {
 }
 for (const [owner, manifest] of [["root", root], ...packages.map((p) => [p.manifest.name, p.manifest])]) {
 	for (const [name, range] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) {
+		const internal = packages.some((p) => p.manifest.name === name);
+		if (internal && range !== version) problems.push(`${owner}: ${name} is ${range}, expected ${version}`);
 		if (!exact.test(range)) problems.push(`${owner}: ${name} must be an exact version, not ${range}`);
 	}
 }

@@ -5,6 +5,7 @@ Shared [A2A](https://a2a-protocol.org) messaging for [Pi](https://pi.dev) agents
 | Package | Use it for |
 | --- | --- |
 | [`@giant-computer/a2a-pi`](packages/pi/README.md) | Pi sessions a person is using: send messages to other agents and receive them in the visible conversation |
+| [`@giant-computer/a2a-core`](packages/core/README.md) | Shared configuration and credentials. Included in `a2a-pi`; not used by `a2a-durable` yet |
 | [`@giant-computer/a2a-durable`](packages/durable/README.md) | Unattended [Pi Durable](https://github.com/earendil-works/pi/tree/main/packages/durable) agents: accept messages as tasks that survive restarts |
 
 Status: early. All packages share one version, starting at 0.1.0. This version targets Pi 1.10.0, A2A 1.0 and `@a2a-js/sdk` 1.3.0.

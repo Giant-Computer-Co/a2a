@@ -51,7 +51,7 @@ export function inbox() {
 				? "The sender is waiting: your final answer in this turn is returned to it. Do not send a separate reply."
 				: !replyable
 					? "The sender cannot receive a reply."
-					: `Your answer in this turn is not sent back. To reply, call fleet_a2a_send_message with reply_to_message_id "${id}".`;
+					: `Your answer in this turn is not sent back. To reply, call a2a_send_message with reply_to_message_id "${id}".`;
 			const when =
 				envelope?.replyTo && !waiting
 					? " This answers a message you sent; reply only if you need something more."

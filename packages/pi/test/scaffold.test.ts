@@ -19,7 +19,7 @@ test("unregistered session keeps consumer tools and does not publish", () => {
 		},
 	} as unknown as Parameters<typeof extension>[0]);
 	start();
-	assert.deepEqual(active, ["read", "fleet_a2a_register", "fleet_a2a_list_agents", "fleet_a2a_send_message"]);
+	assert.deepEqual(active, ["read", "a2a_register", "a2a_list_agents", "a2a_send_message"]);
 });
 
 test("extension exports a factory", () => {
@@ -44,7 +44,7 @@ function load() {
 }
 
 test("send refuses unknown replies and a missing recipient before any networking", async () => {
-	const send = load().tools.fleet_a2a_send_message;
+	const send = load().tools.a2a_send_message;
 	await assert.rejects(send.execute("1", { message: "hi" }), /Supply agent/);
 	await assert.rejects(send.execute("1", { message: "hi", reply_to_message_id: "nope" }), /Unknown reply_to/);
 });

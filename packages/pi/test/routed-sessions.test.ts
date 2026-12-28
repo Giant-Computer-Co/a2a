@@ -55,7 +55,7 @@ async function invoke(origin: string, token: string) {
 	const client = await new ClientFactory({
 		transports: [new JsonRpcTransportFactory({ fetchImpl })],
 		cardResolver: new DefaultAgentCardResolver({ fetchImpl }),
-	}).createFromUrl(origin + "/");
+	}).createFromUrl(`${origin}/`);
 	const result = await client.sendMessage(
 		SendMessageRequest.fromJSON({
 			message: {

@@ -15,6 +15,7 @@
 		"allowImportingTsExtensions": true,
 		"rewriteRelativeImportExtensions": true,
 		"paths": {
+			"@giant-computer/a2a-core": ["./packages/core/src/index.ts"],
 			"@giant-computer/a2a-durable": ["./packages/durable/src/index.ts"],
 			"@giant-computer/a2a-durable/litellm": ["./packages/durable/src/litellm.ts"],
 			"@giant-computer/a2a-durable/send": ["./packages/durable/src/send.ts"]

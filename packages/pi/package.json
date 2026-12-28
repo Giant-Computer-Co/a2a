@@ -40,8 +40,12 @@
 		"build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.build.json"
 	},
 	"dependencies": {
-		"@a2a-js/sdk": "1.3.0"
+		"@a2a-js/sdk": "1.3.0",
+		"@giant-computer/a2a-core": "0.1.0"
 	},
+	"bundleDependencies": [
+		"@giant-computer/a2a-core"
+	],
 	"peerDependencies": {
 		"@earendil-works/pi-coding-agent": ">=1.10.0 <1.11.0",
 		"typebox": "*"
