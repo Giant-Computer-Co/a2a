@@ -4,6 +4,12 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-28
+
+- The message envelope can say `noReply`, for services that send but take no messages. Receivers see the sender's name and that it cannot be answered.
+- `createA2AServer` and `createA2AHttpHandler` serve any SDK request handler that has an Agent Card, not only `A2AHandler`.
+- `@giant-computer/a2a-core` exports `reachableListener`, the check `publish` makes, so a host can fail before it starts an agent.
+
 ## [0.1.1] - 2026-12-28
 
 - New package `@giant-computer/a2a-relay`: a small relay for agents on one machine or a trusted network. It accepts the same registrations as LiteLLM.

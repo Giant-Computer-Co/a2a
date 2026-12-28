@@ -2,9 +2,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from "node:http";
 import { AgentCard } from "@a2a-js/sdk";
-import { JsonRpcTransportHandler, ServerCallContext } from "@a2a-js/sdk/server";
+import { type A2ARequestHandler, JsonRpcTransportHandler, ServerCallContext } from "@a2a-js/sdk/server";
 import type { A2ATransport } from "@giant-computer/a2a-core";
-import type { A2AHandler } from "./handler.ts";
+
+/** What a listener serves: an `A2AHandler`, or any SDK request handler with its Agent Card. */
+export type A2AServed = A2ARequestHandler & { readonly card: AgentCard };
 
 /** Listener settings. */
 export type A2AHttpOptions = {
@@ -20,7 +22,7 @@ const MAX_BODY_BYTES = 32_768;
  * Node HTTP callback a host can mount in its own server. Serves native JSON-RPC at `/a2a`, the authenticated Agent
  * Card, and unauthenticated `/health`. `/a2a` always uses the SDK's native transport.
  */
-export function createA2AHttpHandler(handler: A2AHandler, options: A2AHttpOptions): RequestListener {
+export function createA2AHttpHandler(handler: A2AServed, options: A2AHttpOptions): RequestListener {
 	if (!/^[A-Za-z0-9_-]{32,256}$/.test(options.token)) throw new Error("listener_token_invalid");
 	const expected = Buffer.from(`Bearer ${options.token}`);
 	const native = new JsonRpcTransportHandler(handler);
@@ -55,7 +57,7 @@ export function createA2AHttpHandler(handler: A2AHandler, options: A2AHttpOption
 }
 
 /** Convenience server with request and header timeouts; hosts can mount `createA2AHttpHandler` themselves instead. */
-export function createA2AServer(handler: A2AHandler, options: A2AHttpOptions): Server {
+export function createA2AServer(handler: A2AServed, options: A2AHttpOptions): Server {
 	const server = createServer(createA2AHttpHandler(handler, options));
 	server.requestTimeout = 10_000;
 	server.headersTimeout = 5_000;

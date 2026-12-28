@@ -5,7 +5,13 @@ export const envelopeKey = "https://github.com/Giant-Computer-Co/a2a/envelope/v1
 /** Longest chain of replies. Each reply adds one, so two agents cannot answer each other forever. */
 export const maxHops = 10;
 
-export type Envelope = { sender?: string; replyTo?: string; hops: number };
+export type Envelope = {
+	sender?: string;
+	replyTo?: string;
+	hops: number;
+	/** The sender is a service that takes no messages, such as a notifier. */
+	noReply?: boolean;
+};
 
 /** What a receiver keeps about a message so it can be replied to. */
 export type ReplyAddress = {
@@ -22,11 +28,11 @@ const messageId = /^[A-Za-z0-9._:-]{1,128}$/;
 export function readEnvelope(message: Message): Envelope | undefined {
 	const value = message.metadata?.[envelopeKey];
 	if (!value || typeof value !== "object") return undefined;
-	const { sender, replyTo, hops } = value as Record<string, unknown>;
+	const { sender, replyTo, hops, noReply } = value as Record<string, unknown>;
 	if (!Number.isInteger(hops) || (hops as number) < 1 || (hops as number) > maxHops) return undefined;
 	if (sender !== undefined && (typeof sender !== "string" || !agentName.test(sender))) return undefined;
 	if (replyTo !== undefined && (typeof replyTo !== "string" || !messageId.test(replyTo))) return undefined;
-	return { sender, replyTo, hops: hops as number };
+	return { sender, replyTo, hops: hops as number, ...(noReply === true ? { noReply } : {}) };
 }
 
 /** The text a model sees for a message, and where a reply would go. `waiting` senders receive the turn's answer. */
@@ -38,7 +44,8 @@ export function renderMessage(
 	const envelope = readEnvelope(message);
 	const id = messageId.test(message.messageId) ? message.messageId : undefined;
 	const sender = envelope?.sender;
-	const replyAddress = envelope && sender && id ? { sender, hops: envelope.hops, waiting } : undefined;
+	const replyAddress =
+		envelope && sender && id && !envelope.noReply ? { sender, hops: envelope.hops, waiting } : undefined;
 	const attributes = [
 		`from="${sender ?? "unknown"}"`,
 		...(id ? [`message-id="${id}"`] : []),
@@ -75,7 +82,9 @@ export function replyTarget(original: ReplyAddress | undefined, agent?: string):
 		throw new Error(`That message came from ${original.sender}; omit agent when replying`);
 	}
 	if (original.hops >= maxHops) {
-		throw new Error(`Reply chain reached its limit of ${maxHops} messages; ask the user before continuing`);
+		throw new Error(
+			`Reply chain reached its limit of ${maxHops} messages; ask the user before continuing or, with no user, send a new message only if work depends on it`,
+		);
 	}
 	return { agent: original.sender, hops: original.hops + 1 };
 }

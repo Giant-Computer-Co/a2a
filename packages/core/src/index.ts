@@ -28,5 +28,6 @@ export {
 	type LiteLLMRegistry,
 	liteLLMRegistry,
 	liteLLMTaskHandler,
+	reachableListener,
 } from "./litellm.ts";
 export { type OpenBaoAuth, type OpenBaoOptions, openBaoProvider } from "./openbao.ts";
