@@ -10,7 +10,7 @@
 		"node": ">=22.19.0"
 	},
 	"scripts": {
-		"build": "npm run build -w packages/core -w packages/pi -w packages/durable",
+		"build": "npm run build -w packages/core -w packages/pi -w packages/durable -w packages/relay",
 		"check": "biome ci . && npm run check:versions && npm run check:private && npm run typecheck",
 		"check:versions": "node scripts/check-versions.mjs",
 		"check:private": "node scripts/check-private.mjs",

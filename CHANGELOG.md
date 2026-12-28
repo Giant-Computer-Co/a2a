@@ -4,6 +4,11 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-28
+
+- New package `@giant-computer/a2a-relay`: a small relay for agents on one machine or a trusted network. It accepts the same registrations as LiteLLM.
+- `@giant-computer/a2a-durable/host`: starts an agent from a definition and owns its state, listener, registration and shutdown. It needs `@earendil-works/pi-coding-agent`, now an optional peer dependency.
+
 ## [0.1.0] - 2026-12-28
 
 First version of the combined repository.

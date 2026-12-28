@@ -11,7 +11,7 @@ export default defineConfig({
 			{ find: /^@giant-computer\/a2a-core$/, replacement: source("./packages/core/src/index.ts") },
 			{ find: /^@giant-computer\/a2a-durable$/, replacement: source("./packages/durable/src/index.ts") },
 			{
-				find: /^@giant-computer\/a2a-durable\/(litellm|send)$/,
+				find: /^@giant-computer\/a2a-durable\/(host|litellm|send)$/,
 				replacement: source("./packages/durable/src/$1.ts"),
 			},
 		],
