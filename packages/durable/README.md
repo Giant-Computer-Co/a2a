@@ -25,7 +25,7 @@ Chord and Pi Schema. The host chooses its Durable storage backend:
 
 ```sh
 npm install --ignore-scripts \
-  ./giant-computer-a2a-durable-0.1.0.tgz \
+  ./giant-computer-a2a-durable-0.1.1.tgz \
   @earendil-works/pi-durable@1.10.0 @earendil-works/chord@1.10.0 @earendil-works/pi-schema@1.10.0
 ```
 
@@ -95,6 +95,29 @@ The listener serves:
 
 `POST /` is not served by default. It can be added explicitly for LiteLLM task
 forwarding through the optional module below.
+
+### Use the agent host
+
+`@giant-computer/a2a-durable/host` does the setup above: it owns the state directory, listener token, Harness, listener
+and shutdown. It also needs `@earendil-works/pi-coding-agent@1.10.0`.
+
+```ts
+import { publishAgent, resolveModel, startAgent, withdrawAgent } from "@giant-computer/a2a-durable/host";
+
+const model = { provider: "my-provider", modelId: "my-model" };
+const agent = { name: "my-agent", description, skills, instructions, cwd: "./work" };
+const directory = "./state/my-agent"; // one per agent; keep it private
+const running = await startAgent(agent, { directory, model, models: await resolveModel(model) });
+
+// Optional, with a registry from the section below. Operator code only.
+await publishAgent(registry, { agent, directory, listener: running.listener });
+await withdrawAgent(registry, { agent, directory, listener: running.listener });
+await running.close();
+```
+
+The agent has no tools unless you pass `extensions`. Its conversation continues when started again with the same
+directory. The port is any free one by default; set `port` when the agent is registered with a gateway that outlives it,
+because a registration belongs to one address. Hosts that need more control use `A2AHandler` directly.
 
 ### Mount in a host's Node server
 
