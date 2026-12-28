@@ -9,6 +9,16 @@ All packages share one version.
 First version of the combined repository.
 
 - `@giant-computer/a2a-pi`: visible Pi sessions. Tools are `a2a_list_agents`, `a2a_send_message`, `a2a_register` and `a2a_deregister`.
-- `@giant-computer/a2a-core`: one config file, with keys from private files, a command, or OpenBao.
-- `@giant-computer/a2a-durable`: Pi Durable agents.
+- `@giant-computer/a2a-core`: one config file, with keys from private files, a command, or OpenBao; the message envelope, sending, and one LiteLLM registry for both packages.
+- `@giant-computer/a2a-durable`: Pi Durable agents, which can now show who sent a message and reply to it, including after a restart.
+
+Changes for users of `pi-durable-a2a` 0.8.0:
+
+- The send tool is `a2a_send_message` instead of `a2a_send`. It tells the model that the message was delivered, not a task ID; hosts still get the task ID from `observe`, whose `state` field is gone. Set `sender` so recipients can reply.
+- `liteLLMRegistry` takes `adminKey`, a function, instead of `adminKeyFile`. `teamId` and `grantLockDirectory` are optional.
+- Stored tasks remain readable; no migration is needed.
+
+Changes for users of `pi-a2a` 0.2.0:
+
+- Registration can no longer leave a LiteLLM team's grant list empty, which LiteLLM reads as access to every agent.
 - The message envelope has a new identifier, `https://github.com/Giant-Computer-Co/a2a/envelope/v1`.

@@ -16,7 +16,12 @@ export function gatewayTarget(base: URL, input: string | URL | Request): URL {
 	return target;
 }
 
-export type SendResult = { messageId: string; text?: string };
+export type SendResult = {
+	messageId: string;
+	text?: string;
+	/** The recipient's task, for host code. Do not show it to a model that has no use for it. */
+	taskId?: string;
+};
 
 /** Calls one registered agent; remembers conversation IDs for follow-ups. Never replays RPCs. */
 export function createA2AClient(
@@ -119,11 +124,12 @@ export function createA2AClient(
 					if (state === TaskState.TASK_STATE_COMPLETED)
 						return {
 							messageId,
+							taskId: result.id,
 							text:
 								result.status?.message?.parts.map((part) => part.content?.value).join("\n") ?? "Task completed",
 						};
 					if (!wait && (state === TaskState.TASK_STATE_WORKING || state === TaskState.TASK_STATE_SUBMITTED))
-						return { messageId };
+						return { messageId, taskId: result.id };
 					throw new Error(
 						`Agent did not complete the message: ${state === undefined ? "no state" : taskStateToJSON(state)}`,
 					);

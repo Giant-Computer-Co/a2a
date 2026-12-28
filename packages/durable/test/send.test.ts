@@ -1,4 +1,4 @@
-// Outbound A2A: a Durable agent's model calls a2a_send, which starts a task on a real A2A agent behind a gateway path.
+// Outbound A2A: a Durable agent's model calls a2a_send_message, which starts a task on a real A2A agent behind a gateway path.
 import { createServer } from "node:http";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
@@ -8,7 +8,7 @@ import { type A2ASendOutcome, a2aSendTool } from "@giant-computer/a2a-durable/se
 import { expect, test } from "vitest";
 import { context, gate, listen, openHost, token } from "./support.ts";
 
-test("a2a_send starts a task on the recipient through the gateway path and returns without waiting", async () => {
+test("the send tool delivers through the gateway path and returns without waiting", async () => {
 	// Recipient: a real A2A agent whose answer stays held, so returning proves the sender did not wait.
 	const recipientModel = fauxProvider();
 	const held = gate("Received");
@@ -53,7 +53,7 @@ test("a2a_send starts a task on the recipient through the gateway path and retur
 	const senderModel = fauxProvider();
 	senderModel.setResponses([
 		fauxAssistantMessage(
-			fauxToolCall("a2a_send", { agent: "stakeholder", message: "Decision: keep all options open" }),
+			fauxToolCall("a2a_send_message", { agent: "stakeholder", message: "Decision: keep all options open" }),
 			{
 				stopReason: "toolUse",
 			},
@@ -88,8 +88,10 @@ test("a2a_send starts a task on the recipient through the gateway path and retur
 		const submission = await conversation.submit({ type: "input", content: "Report your decision" }, context);
 		await submission.wait(context);
 		const transcript = JSON.stringify(await conversation.entries({}, 50, undefined, context));
-		expect(transcript).toContain('"agent":"stakeholder"');
-		expect(transcript).toMatch(/TASK_STATE_(SUBMITTED|WORKING)/);
+		expect(transcript).toContain("Delivered to stakeholder (message ID ");
+		// The host learns the recipient's task ID; the model, which has no use for it, does not.
+		expect(outcomes[0]).toMatchObject({ taskId: expect.any(String), messageId: expect.any(String) });
+		expect(transcript).not.toMatch(/TASK_STATE|taskId/);
 		expect(seenKeys).toContain("Bearer gateway-key");
 		expect(outcomes).toEqual([
 			expect.objectContaining({ kind: "sent", agent: "stakeholder", message: "Decision: keep all options open" }),
@@ -105,7 +107,7 @@ test("a2a_send starts a task on the recipient through the gateway path and retur
 	}
 });
 
-test("a2a_send refuses recipients outside its allowed list before contacting the gateway", async () => {
+test("the send tool refuses recipients outside its allowed list before contacting the gateway", async () => {
 	const tool = a2aSendTool({
 		gatewayUrl: "http://127.0.0.1:1",
 		gatewayKey: () => "unused",
@@ -116,7 +118,7 @@ test("a2a_send refuses recipients outside its allowed list before contacting the
 	);
 });
 
-test("a2a_send reports a failed send to its observer and to the model", async () => {
+test("the send tool reports a failed send to its observer and to the model", async () => {
 	const outcomes: A2ASendOutcome[] = [];
 	const tool = a2aSendTool({
 		gatewayUrl: "http://127.0.0.1:1",

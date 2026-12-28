@@ -1,16 +1,17 @@
 // LiteLLM registration against a local stand-in for its registry and team endpoints.
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expect, test } from "vitest";
 import {
 	type LiteLLMAgent,
+	type LiteLLMConfig,
 	type LiteLLMRegistration,
 	type LiteLLMRegistry,
 	liteLLMRegistry,
-} from "@giant-computer/a2a-durable/litellm";
-import { expect, test } from "vitest";
-import { listen } from "./support.ts";
+} from "../src/index.ts";
 
 type Row = Record<string, unknown> & { agent_id: string };
 type Route = (req: IncomingMessage, res: ServerResponse, body: string) => void;
@@ -31,21 +32,25 @@ const owned: Row = {
 };
 
 /** Run `use` with a registry for a gateway answering by `route`, behind the stand-in admin key. */
-async function withGateway(route: Route, use: (registry: LiteLLMRegistry, url: string) => Promise<void>) {
+async function withGateway(
+	route: Route,
+	use: (registry: LiteLLMRegistry, url: string) => Promise<void>,
+	grants: Partial<LiteLLMConfig> = { teamId: "team" },
+) {
 	const dir = await mkdtemp(join(tmpdir(), "a2a-durable-litellm-"));
-	await writeFile(join(dir, "admin-key"), "private-sentinel");
 	const server = createServer(async (req, res) => {
 		let body = "";
 		for await (const chunk of req) body += chunk;
 		res.setHeader("content-type", "application/json");
 		route(req, res, body);
 	});
-	const url = `http://127.0.0.1:${await listen(server)}`;
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	try {
 		const registry = liteLLMRegistry({
 			url,
-			adminKeyFile: join(dir, "admin-key"),
-			teamId: "fleet",
+			adminKey: () => "private-sentinel",
+			...grants,
 			grantLockDirectory: join(dir, "grant-lock"),
 		});
 		await use(registry, url);
@@ -75,7 +80,7 @@ function gateway(rows: Row[], agents: string[]) {
 			state.rows.push(row);
 			res.end(JSON.stringify(row));
 		} else if (req.url?.startsWith("/team/info")) {
-			res.end(JSON.stringify({ team_info: { team_id: "fleet", object_permission: state.permissions } }));
+			res.end(JSON.stringify({ team_info: { team_id: "team", object_permission: state.permissions } }));
 		} else if (req.url === "/team/update") {
 			if (state.failGrant) {
 				res.writeHead(503);
@@ -215,5 +220,111 @@ test("a failed grant removal leaves withdrawal retryable without saved ownership
 		await registry.withdraw(agent, undefined);
 		expect(state.rows).toEqual([]);
 		expect(state.permissions.agents).toEqual(["unrelated"]);
+	});
+});
+
+test("without a team, registers and withdraws but never touches grants", async () => {
+	const { state, route } = gateway([], ["unrelated"]);
+	await withGateway(
+		route,
+		async (registry) => {
+			const saved = await registry.publish(agent, undefined, () => {});
+			expect(state.rows).toHaveLength(1);
+			await registry.withdraw(agent, saved);
+			expect(state.rows).toEqual([]);
+			expect(state.permissions.agents).toEqual(["unrelated"]);
+		},
+		{},
+	);
+});
+
+test("an access group is changed only when it belongs to this team alone, and the team never is", async () => {
+	const { state, route } = gateway([], ["unrelated"]);
+	const group = {
+		access_group_id: "group",
+		assigned_team_ids: ["team"],
+		assigned_key_ids: [] as string[],
+		access_agent_ids: ["other"],
+	};
+	const grouped: Route = (req, res, body) => {
+		if (req.url !== "/v1/access_group/group") return route(req, res, body);
+		if (req.method === "PUT") Object.assign(group, JSON.parse(body));
+		res.end(JSON.stringify(group));
+	};
+	await withGateway(
+		grouped,
+		async (registry) => {
+			const saved = await registry.publish(agent, undefined, () => {});
+			expect(group.access_agent_ids).toEqual(["other", "owned-id"]);
+			await registry.withdraw(agent, saved);
+			// Unlike a team's list, an empty group grants nobody, so it needs no sentinel.
+			group.access_agent_ids = ["owned-id"];
+			await registry.withdraw(agent, saved);
+			expect(group.access_agent_ids).toEqual([]);
+			for (const other of [{ assigned_key_ids: ["key"] }, { assigned_team_ids: ["other"] }]) {
+				const before = { ...group };
+				Object.assign(group, other);
+				await expect(registry.publish(agent, undefined, () => {})).rejects.toThrow("gateway_access_group_invalid");
+				Object.assign(group, before);
+			}
+			expect(state.permissions.agents).toEqual(["unrelated"]);
+		},
+		{ teamId: "team", accessGroupId: "group" },
+	);
+	expect(() => liteLLMRegistry({ url: "http://gateway", adminKey: () => "", accessGroupId: "group" })).toThrow();
+});
+
+test("concurrent registrations in one process keep every grant without a lock directory", async () => {
+	const { state, route } = gateway([], ["unrelated"]);
+	let next = 0;
+	const numbered: Route = (req, res, body) => {
+		if (req.url !== "/v1/agents" || req.method !== "POST") return route(req, res, body);
+		const row = { ...JSON.parse(body), agent_id: `id-${++next}` };
+		state.rows.push(row);
+		res.end(JSON.stringify(row));
+	};
+	await withGateway(numbered, async (_, url) => {
+		const publish = (name: string) =>
+			liteLLMRegistry({ url, adminKey: () => "private-sentinel", teamId: "team" }).publish(
+				{ ...agent, name },
+				undefined,
+				() => {},
+			);
+		await Promise.all(["one", "two", "three"].map(publish));
+		expect([...(state.permissions.agents as string[])].sort()).toEqual(["id-1", "id-2", "id-3", "unrelated"]);
+	});
+});
+
+test("remove cleans up by ID and is safe to repeat", async () => {
+	const { state, route } = gateway([{ ...owned }], ["unrelated", "owned-id"]);
+	await withGateway(route, async (registry) => {
+		await registry.remove("owned-id");
+		await registry.remove("owned-id");
+		expect(state.rows).toEqual([]);
+		expect(state.permissions.agents).toEqual(["unrelated"]);
+	});
+});
+
+test("refuses agents the gateway could not list or reach", async () => {
+	const { state, route } = gateway([], ["unrelated"]);
+	await withGateway(route, async (registry, url) => {
+		const skill = agent.skills[0];
+		for (const bad of [{ name: "bad name" }, { description: " " }, { skills: [skill, skill] }]) {
+			await expect(registry.publish({ ...agent, ...bad }, undefined, () => {})).rejects.toThrow(
+				"gateway_agent_invalid",
+			);
+		}
+		for (const listener of ["http://0.0.0.0:1", "ftp://agent.example", "http://user:x@agent.example"]) {
+			await expect(registry.publish({ ...agent, listener }, undefined, () => {})).rejects.toThrow(
+				"gateway_listener_invalid",
+			);
+		}
+		// Loopback listeners work only with a gateway on the same machine, such as a local relay.
+		await registry.publish({ ...agent, listener: "http://127.0.0.1:1" }, undefined, () => {});
+		const remote = liteLLMRegistry({ url: "https://gateway.example", adminKey: () => "x" });
+		await expect(remote.publish({ ...agent, listener: url }, undefined, () => {})).rejects.toThrow(
+			"gateway_listener_invalid",
+		);
+		expect(state.creates).toBe(1);
 	});
 });

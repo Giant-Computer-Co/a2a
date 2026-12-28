@@ -3,13 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from "node:http";
 import { AgentCard } from "@a2a-js/sdk";
 import { JsonRpcTransportHandler, ServerCallContext } from "@a2a-js/sdk/server";
+import type { A2ATransport } from "@giant-computer/a2a-core";
 import type { A2AHandler } from "./handler.ts";
-
-/** A JSON-RPC transport for one POST path: the request body in, the JSON-RPC response out. */
-export type A2ATransport = (
-	body: string,
-	context: ServerCallContext,
-) => Promise<object | AsyncGenerator<unknown, void, undefined>>;
 
 /** Listener settings. */
 export type A2AHttpOptions = {

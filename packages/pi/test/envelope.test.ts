@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { AgentCard, Message, SendMessageRequest } from "@a2a-js/sdk";
 import { ServerCallContext } from "@a2a-js/sdk/server";
+import { createA2AClient, envelopeKey, maxHops, readEnvelope } from "@giant-computer/a2a-core";
 import { test } from "vitest";
-import { createA2AClient } from "../src/client.ts";
-import { envelopeKey, inbox, maxHops, readEnvelope } from "../src/envelope.ts";
+import { inbox } from "../src/inbox.ts";
 import { startHelloServer } from "../src/server.ts";
 import { sessionTasks } from "../src/tasks.ts";
 

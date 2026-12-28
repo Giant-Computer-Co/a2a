@@ -14,7 +14,7 @@ import {
 	ServerCallContext,
 	validateVersion,
 } from "@a2a-js/sdk/server";
-import { gatewayTaskTransport } from "./gateway-tasks.ts";
+import { liteLLMTaskHandler } from "@giant-computer/a2a-core";
 import { sessionTasks } from "./tasks.ts";
 import { version } from "./version.ts";
 
@@ -170,11 +170,11 @@ export async function startHelloServer(options: {
 				chunks.push(Buffer.from(chunk));
 			}
 			const text = Buffer.concat(chunks).toString("utf8");
-			let response: Awaited<ReturnType<JsonRpcTransportHandler["handle"]>>;
+			let response: object;
 			if (options.tasks && options.reply) {
 				tasks ??= sessionTasks(card(), options.reply, options.tasks.isIdle, options.tasks.deliver);
 				if (req.url === "/" && !req.headers["a2a-version"])
-					response = await gatewayTaskTransport(tasks.handler)(text, context);
+					response = await liteLLMTaskHandler(tasks.handler)(text, context);
 				else {
 					checkVersion();
 					response = await new JsonRpcTransportHandler(tasks.handler).handle(text, context);

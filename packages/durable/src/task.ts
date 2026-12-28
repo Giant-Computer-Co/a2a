@@ -16,6 +16,7 @@ import {
 	type TaskRecord,
 	type TaskRuntime,
 } from "@earendil-works/pi-durable";
+import type { ReplyAddress } from "@giant-computer/a2a-core";
 
 /** Stored input of an `a2a.task`, version 1. */
 export type A2ATaskInput = {
@@ -24,6 +25,10 @@ export type A2ATaskInput = {
 	/** SHA-256 of `text`, hex; a resent message ID must carry the same text. */
 	readonly hash: string;
 	readonly acceptedAt: number;
+	/** What the model sees, when it differs from `text`. */
+	readonly prompt?: string;
+	/** Where a reply goes. Read by `a2aSendTool`. */
+	readonly replyAddress?: ReplyAddress;
 };
 
 /** Stored checkpoint of an `a2a.task`, version 1. */
@@ -76,7 +81,7 @@ export const A2ATask = defineTask<A2ATaskInput, A2ATaskCheckpoint, string>({
 			await runtime.commit(async (tx) => {
 				const submissionId = await conversation.admit(tx, {
 					type: "input",
-					content: task.input.text,
+					content: task.input.prompt ?? task.input.text,
 					requestId: `a2a.task:${task.id}`,
 					// A busy conversation queues the message in Durable's inbox; each follow-up gets its own run and answer
 					// (`followUpMode: "one-at-a-time"`, the default). Another agent cannot take its message back, so a
@@ -113,7 +118,10 @@ export const A2ATask = defineTask<A2ATaskInput, A2ATaskCheckpoint, string>({
 			requestId = (await tx.submission(checkpoint.submissionId))?.requestId;
 		}, context);
 		if (requestId === undefined) throw new Error("Submission unavailable");
-		const submission = await conversation.submit({ type: "input", content: task.input.text, requestId }, context);
+		const submission = await conversation.submit(
+			{ type: "input", content: task.input.prompt ?? task.input.text, requestId },
+			context,
+		);
 		// Durable only aborts placed input conversation-wide; this is why the served conversation is A2A-only.
 		if ((await submission.abort(context)) === "already_placed") await conversation.abort(context);
 		// An answer or failure that settled first is kept; cancellation intent does not replace it.

@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createA2AClient, type Envelope, type LiteLLMRegistration, liteLLMRegistry } from "@giant-computer/a2a-core";
 import { Type } from "typebox";
 import { automaticAgentName } from "./agent-name.ts";
-import { createA2AClient } from "./client.ts";
-import { registrationLifecycle } from "./deregister.ts";
-import { type Envelope, inbox } from "./envelope.ts";
 import { configuredGateway, type Gateway, type PublishedListener } from "./gateway.ts";
-import { registerAgent } from "./register.ts";
+import { inbox } from "./inbox.ts";
+import { registrationLifecycle } from "./lifecycle.ts";
 import { startHelloServer } from "./server.ts";
 import { sessionReply } from "./session-reply.ts";
+import { version } from "./version.ts";
 
 /** Build the extension for one gateway. `gateway` is called on first use, so loading never needs configuration. */
 export function a2aExtension(gateway: () => Gateway): (pi: ExtensionAPI) => void {
@@ -101,21 +101,38 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 						route = await publishListener({ port: server.boundPort, token, name: identity.name, signal });
 						server.advertise(route.origin);
 					}
-					const result = await registerAgent({
-						gatewayUrl: registryUrl,
-						adminKey,
-						accessGroupId,
-						token,
-						listenerUrl: route?.origin ?? server.url,
-						card: server.getCard(),
-						identity,
-						signal,
-						teamId,
-					});
-					registration.own({ gatewayUrl: registryUrl, adminKey, accessGroupId, teamId, agentId: result.id });
-					agentName = result.name;
+					const registry = liteLLMRegistry({ url: registryUrl, adminKey: () => adminKey, teamId, accessGroupId });
+					const agent = { ...identity, version, listener: route?.origin ?? server.url, token };
+					let created: LiteLLMRegistration | undefined;
+					let granted = true;
+					try {
+						await registry.publish(
+							agent,
+							undefined,
+							(saved) => {
+								created = saved;
+								registration.own((signal) => registry.withdraw(agent, saved, signal));
+								agentName = saved.name;
+							},
+							signal,
+						);
+					} catch (error) {
+						// The agent already exists: keep it, and never blindly create it again.
+						if (!created) throw registrationError(error);
+						granted = false;
+					}
 					updateTools();
-					await route?.registered?.(result.id);
+					await route?.registered?.(created!.id);
+					const result = {
+						...created!,
+						...(teamId ? { discovery: granted ? "granted" : "pending", teamId } : {}),
+						...(granted
+							? {}
+							: {
+									warning:
+										"Registered, but granting discovery failed. Repair the grant; do not register again.",
+								}),
+					};
 					return result;
 				})();
 				try {
@@ -256,4 +273,18 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 			ctx.ui.notify("Hello from a2a-pi!", "info");
 		},
 	});
+}
+
+function registrationError(error: unknown): Error {
+	const code = error instanceof Error ? error.message : "";
+	const messages: Record<string, string> = {
+		gateway_name_conflict: "Agent name already registered; not overwriting",
+		gateway_agent_invalid:
+			"Supply an agent name of letters, digits, - or _, a description, and skills with unique IDs",
+		gateway_listener_invalid: "Registration requires a listener address the gateway can reach",
+		gateway_registration_uncertain: "Registration result unclear; inspect the registry before retrying",
+	};
+	return new Error(
+		messages[code] ?? `Registration failed (${code || "unknown error"}); inspect the registry before retrying`,
+	);
 }

@@ -1,6 +1,6 @@
 # @giant-computer/a2a-core
 
-Configuration and credentials shared by the A2A packages. `@giant-computer/a2a-pi` includes it, so you do not install it separately.
+What the A2A packages share: the config file and credentials, the message envelope, sending, and registration with a LiteLLM gateway. `a2a-pi` and `a2a-durable` include it; install it yourself only if you need it alone, for example to register agents from your own service.
 
 ## Config file
 

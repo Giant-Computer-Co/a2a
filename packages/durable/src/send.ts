@@ -1,17 +1,20 @@
 // Outbound A2A: a tool that lets a Durable agent message another agent through a gateway, such as LiteLLM.
-import { randomUUID } from "node:crypto";
-import { SendMessageRequest, TaskState } from "@a2a-js/sdk";
-import { ClientFactory, DefaultAgentCardResolver, JsonRpcTransportFactory } from "@a2a-js/sdk/client";
-import { defineTool } from "@earendil-works/pi-durable";
-import { obj, str } from "@earendil-works/pi-schema";
+import type { Context } from "@earendil-works/chord/context";
+import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
+import { obj, opt, str } from "@earendil-works/pi-schema";
+import { createA2AClient, type ReplyAddress, replyTarget, type SendResult } from "@giant-computer/a2a-core";
+import { A2ABinding, a2aTaskOf } from "./task.ts";
 
 /** The gateway that routes `/a2a/<agent>/` to registered agents, and how to read the caller's gateway key. */
 export type A2ASendOptions = {
 	readonly gatewayUrl: string;
 	/** Read at each send so the key stays out of the conversation and can rotate. */
-	readonly gatewayKey: () => string | Promise<string>;
-	/** Restrict recipients; omitted: any agent the gateway routes. */
+	readonly gatewayKey: (signal?: AbortSignal, rejected?: string) => string | Promise<string>;
+	/** This agent's registered name. Recipients see it and can reply; without it, they cannot. */
+	readonly sender?: string;
+	/** Restrict recipients, including replies; omitted: any agent the gateway routes. */
 	readonly recipients?: readonly string[];
+	/** Default `a2a_send_message`. Give the same name to `A2AHandler` as `replyTool`. */
 	readonly name?: string;
 	readonly description?: string;
 	/**
@@ -21,38 +24,47 @@ export type A2ASendOptions = {
 	readonly observe?: (outcome: A2ASendOutcome) => void;
 };
 
-/** What one send attempt did: the recipient's task (or a direct message reply), or why it failed. */
+/** What one send attempt did. The recipient's task ID is for the host; the model is not given it. */
 export type A2ASendOutcome =
 	| {
 			readonly kind: "sent";
 			readonly agent: string;
 			readonly message: string;
+			readonly messageId: string;
 			readonly taskId?: string;
-			readonly state: string;
 	  }
 	| { readonly kind: "failed"; readonly agent: string; readonly message: string; readonly error: string };
 
 /**
- * A model-callable tool that starts a task on another agent and returns without waiting for its answer. The recipient
- * keeps the task; the result reports its ID and state. No automatic retry: a refused or failed send is the tool's error.
+ * A model-callable tool that delivers a message to another agent and returns without waiting for an answer. No
+ * automatic retry: a refused or failed send is the tool's error.
  */
 export function a2aSendTool(options: A2ASendOptions) {
-	const base = new URL(options.gatewayUrl);
-	if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
-		throw new Error("Expected an HTTP gateway URL without credentials");
-	}
+	const { sender } = options;
+	// Checks the URL now, so a bad one fails at startup. A new client per send keeps no conversation between sends.
+	const client = () => createA2AClient(options.gatewayUrl, options.gatewayKey, true);
+	client();
 	return defineTool({
-		name: options.name ?? "a2a_send",
+		name: options.name ?? "a2a_send_message",
 		description:
 			options.description ??
-			"Send a text message to another agent through the A2A gateway without waiting for its answer. Returns the recipient's task ID and state.",
-		parameters: obj({ agent: str(), message: str() }),
+			"Send a text message to another agent. Returns once the agent accepts it, without an answer; any reply arrives later as a new message. To answer a received message, pass its reply_to_message_id and omit agent.",
+		parameters: obj({
+			agent: opt(str({ description: "Name of the agent. Omit when replying." })),
+			message: str(),
+			reply_to_message_id: opt(str({ description: "The message-id of the received message being answered." })),
+		}),
 		// A rerun after a crash could deliver the message twice.
 		replay: "unsafe",
-		async execute({ agent, message }) {
-			if (!agent.trim() || !message.trim()) throw new Error("Agent and message are required");
-			if (options.recipients && !options.recipients.includes(agent))
+		async execute({ agent: named, message, reply_to_message_id: replyTo }, api, context) {
+			const { agent, hops } =
+				replyTo === undefined
+					? { agent: named, hops: 1 }
+					: replyTarget(await replyAddress(replyTo, api, context), named);
+			if (!agent?.trim() || !message.trim()) throw new Error("Agent and message are required");
+			if (options.recipients && !options.recipients.includes(agent)) {
 				throw new Error(`Not an allowed recipient: ${agent}`);
+			}
 			const observe = (outcome: A2ASendOutcome) => {
 				try {
 					options.observe?.(outcome);
@@ -60,38 +72,33 @@ export function a2aSendTool(options: A2ASendOptions) {
 					// See A2ASendOptions.observe.
 				}
 			};
+			let sent: SendResult;
 			try {
-				const reply = await send(agent, message);
-				observe({ kind: "sent", agent, message, ...reply });
-				return { output: [{ type: "text", text: JSON.stringify({ agent, ...reply }) }] };
+				sent = await client().send(agent, message, {
+					envelope: { hops, ...(sender ? { sender } : {}), ...(replyTo ? { replyTo } : {}) },
+					signal: AbortSignal.timeout(30_000),
+				});
 			} catch (error) {
 				observe({ kind: "failed", agent, message, error: error instanceof Error ? error.message : String(error) });
 				throw error;
 			}
+			const { messageId, taskId, text } = sent;
+			observe({ kind: "sent", agent, message, messageId, ...(taskId ? { taskId } : {}) });
+			const next = sender ? "Any reply will arrive as a new message." : "No reply can come back.";
+			return {
+				output: [{ type: "text", text: text ?? `Delivered to ${agent} (message ID ${messageId}). ${next}` }],
+			};
 		},
 	});
+}
 
-	async function send(agent: string, message: string): Promise<{ taskId?: string; state: string }> {
-		const key = (await options.gatewayKey()).trim();
-		const fetchImpl: typeof fetch = (input, init) => {
-			const headers = new Headers(init?.headers);
-			headers.set("authorization", `Bearer ${key}`);
-			// The gateway key must not follow a redirect elsewhere.
-			return fetch(input, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(30_000) });
-		};
-		const client = await new ClientFactory({
-			transports: [new JsonRpcTransportFactory({ fetchImpl })],
-			cardResolver: new DefaultAgentCardResolver({ fetchImpl }),
-		}).createFromUrl(new URL(`/a2a/${encodeURIComponent(agent)}/`, base).href);
-		const result = await client.sendMessage(
-			SendMessageRequest.fromJSON({
-				message: { role: "ROLE_USER", messageId: randomUUID(), parts: [{ text: message }] },
-				configuration: { returnImmediately: true },
-			}),
-		);
-		// A recipient may answer with a task (usual) or, for a quick reply, a message.
-		return "id" in result
-			? { taskId: result.id, state: TaskState[result.status?.state ?? TaskState.TASK_STATE_UNSPECIFIED] }
-			: { state: "MESSAGE" };
-	}
+/** Where a reply to a received message goes, from the message's stored task, so it survives restarts. */
+async function replyAddress(
+	messageId: string,
+	api: ToolExecutionApi,
+	context: Context,
+): Promise<ReplyAddress | undefined> {
+	const binding = await api.snapshot(A2ABinding, api.conversationId, messageId, context);
+	if (binding?.taskId === undefined) return undefined;
+	return a2aTaskOf(await api.getTask(binding.taskId, context), api.conversationId)?.input.replyAddress;
 }

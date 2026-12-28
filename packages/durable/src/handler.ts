@@ -11,6 +11,7 @@ import {
 	type ListTaskPushNotificationConfigsResponse,
 	type ListTasksRequest,
 	type ListTasksResponse,
+	type Message,
 	Role,
 	type SendMessageRequest,
 	type StreamResponse,
@@ -30,7 +31,15 @@ import {
 import type { A2ARequestHandler, ServerCallContext } from "@a2a-js/sdk/server";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { Conversation, Harness, TaskId } from "@earendil-works/pi-durable";
-import { type A2ATaskRecord, a2aTaskOf, admitMessage, durableTaskId, UnsupportedTaskVersion } from "./task.ts";
+import { renderMessage } from "@giant-computer/a2a-core";
+import {
+	type A2ATaskInput,
+	type A2ATaskRecord,
+	a2aTaskOf,
+	admitMessage,
+	durableTaskId,
+	UnsupportedTaskVersion,
+} from "./task.ts";
 import { listTasks, taskView } from "./view.ts";
 
 /** What the Agent Card says about the agent; the handler adds its protocol and security details. */
@@ -48,6 +57,11 @@ export type A2AHandlerOptions = {
 	readonly harness: Harness;
 	readonly conversation: Conversation;
 	readonly card: A2ACard;
+	/**
+	 * Name of an installed `a2aSendTool`. When set, the model sees who sent each message and how to reply with this tool.
+	 * Otherwise it sees only the message text.
+	 */
+	readonly replyTool?: string;
 };
 
 const INPUT_BYTES = 16_384;
@@ -66,6 +80,7 @@ export class A2AHandler implements A2ARequestHandler {
 	readonly contextId: string;
 	readonly #harness: Harness;
 	readonly #conversation: Conversation;
+	readonly #replyTool: string | undefined;
 	readonly #requests = new Set<Promise<unknown>>();
 	/** Aborted by `close()`: callers stop waiting, Durable work does not. */
 	readonly #stopWaiting = new AbortController();
@@ -75,6 +90,7 @@ export class A2AHandler implements A2ARequestHandler {
 	constructor(options: A2AHandlerOptions) {
 		this.#harness = options.harness;
 		this.#conversation = options.conversation;
+		this.#replyTool = options.replyTool;
 		this.contextId = String(options.conversation.id);
 		this.#waiting = withAbortSignal(this.#stopWaiting.signal, BACKGROUND_CONTEXT);
 		this.card = agentCard(options.card);
@@ -92,11 +108,12 @@ export class A2AHandler implements A2ARequestHandler {
 	sendMessage(params: SendMessageRequest, _context: ServerCallContext): Promise<Task> {
 		return this.#track(async () => {
 			this.#checkScope(params.tenant);
-			const { messageId, text } = this.#acceptedMessage(params);
+			const { message, text } = this.#acceptedMessage(params);
+			const { messageId } = message;
 			const hash = createHash("sha256").update(text).digest("hex");
 			const admitted = await admitMessage(
 				this.#conversation,
-				{ messageId, text, hash, acceptedAt: Date.now() },
+				{ messageId, text, hash, acceptedAt: Date.now(), ...this.#presentation(message, params) },
 				BACKGROUND_CONTEXT,
 			);
 			if (admitted.kind === "conflict") throw new RequestMalformedError("Message ID conflict");
@@ -230,13 +247,20 @@ export class A2AHandler implements A2ARequestHandler {
 		return taskId;
 	}
 
+	#presentation(message: Message, params: SendMessageRequest): Pick<A2ATaskInput, "prompt" | "replyAddress"> {
+		if (!this.#replyTool) return {};
+		const waiting = params.configuration?.returnImmediately !== true;
+		const { text: prompt, replyAddress } = renderMessage(message, waiting, this.#replyTool);
+		return { prompt, ...(replyAddress ? { replyAddress } : {}) };
+	}
+
 	// Wire input: one shared context, no tenants.
 	#checkScope(tenant: string, contextId?: string): void {
 		if (tenant || (contextId && contextId !== this.contextId)) throw new RequestMalformedError("Unknown scope");
 	}
 
 	// Wire input: a new plain-text user message in this context, not a continuation of another task.
-	#acceptedMessage(params: SendMessageRequest): { messageId: string; text: string } {
+	#acceptedMessage(params: SendMessageRequest): { message: Message; text: string } {
 		const modes = params.configuration?.acceptedOutputModes;
 		if (modes?.length && !modes.some((mode) => TEXT_MODES.includes(mode))) throw new ContentTypeNotSupportedError();
 		const message = params.message;
@@ -263,7 +287,7 @@ export class A2AHandler implements A2ARequestHandler {
 		if (message.messageId.length > MESSAGE_ID_LENGTH || !text.trim() || Buffer.byteLength(text) > INPUT_BYTES) {
 			throw new RequestMalformedError("Input too large");
 		}
-		return { messageId: message.messageId, text };
+		return { message, text };
 	}
 }
 

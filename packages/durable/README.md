@@ -171,9 +171,13 @@ These version-1 names and values are compatibility contracts in Durable:
 
 | Name | Stored value |
 | --- | --- |
-| `a2a.task` | Background task input: `{ messageId, text, hash, acceptedAt }` |
+| `a2a.task` | Background task input: `{ messageId, text, hash, acceptedAt, prompt?, replyAddress? }` |
 | `a2a.message` | Conversation document family keyed by exact message ID: `{ taskId, hash }` |
 | `a2a.admission` | Conversation document: `{ active }`, the last admitted task ID |
+
+With `replyTool`, `prompt` is what the model was shown and `replyAddress` is
+`{ sender, hops, waiting }`. Records without them, including those from
+`pi-durable-a2a`, stay valid.
 
 Text parts are joined with `\n`; `hash` is their UTF-8 SHA-256 digest and
 `acceptedAt` is wall-clock milliseconds. The task and message binding are created
@@ -208,7 +212,7 @@ import { liteLLMRegistry } from "@giant-computer/a2a-durable/litellm";
 
 const registry = liteLLMRegistry({
 	url: gatewayUrl,
-	adminKeyFile, // supplied by the operator, outside the agent's reach
+	adminKey: () => readAdminKey(), // supplied by the operator, outside the agent's reach
 	teamId,
 	grantLockDirectory: "./state/grant-lock",
 });
@@ -228,12 +232,17 @@ a model-callable tool or with the key inside the agent's reach.
   failed grant is retried without creating a duplicate.
 - Grants are read, modified and written, preserving other permissions. LiteLLM
   offers no atomic append: registrars updating the same team must run one at a
-  time. The lock directory coordinates only callers that share it.
+  time. Updates in one process already do; the optional lock directory
+  coordinates processes that share it.
 - Grants fail closed. LiteLLM reads a missing or empty agents list as "every
   agent", so a list that would become empty is written as `["none"]`, and a grant
   that reads back empty fails with `gateway_grant_failed`. `publish` and
   `withdraw` also repair a team found open; call `ensureClosed()` at startup and
   before putting a key into a team, so a new team is never open in between.
+- `accessGroupId` grants through a LiteLLM access group instead of editing the team. The group must belong to that
+  team alone. Omit `teamId` to register without any grant.
+- `remove(id)` deletes a registration and grant without an ownership check, for an operator cleaning up after an agent
+  whose token is gone.
 - `withdraw` removes only records this agent owns. It revokes the grant before
   deleting the registration, so a failed withdrawal can be retried.
 - Gateway redirects are refused: supply the canonical gateway URL.
@@ -271,24 +280,40 @@ deployed gateway without it
 
 ## Send to other agents
 
-`@giant-computer/a2a-durable/send` gives a Durable agent a model-callable `a2a_send` tool. It starts a task on another agent through a
-gateway that routes `/a2a/<agent>/` (such as LiteLLM) and returns the recipient's task ID and state without waiting for
-the answer.
+`@giant-computer/a2a-durable/send` gives a Durable agent a model-callable `a2a_send_message` tool. It delivers a
+message through a gateway that routes `/a2a/<agent>/` (such as LiteLLM) and returns without waiting for an answer.
 
 ```ts
+import { A2AHandler, cachedKey, loadConfig } from "@giant-computer/a2a-durable";
 import { a2aSendTool } from "@giant-computer/a2a-durable/send";
 
+const config = loadConfig(); // ~/.config/a2a/config.json
 registry.install({
 	name: "send",
-	tools: [a2aSendTool({ gatewayUrl, gatewayKey: () => readGatewayKey(), recipients: ["stakeholder"] })],
+	tools: [
+		a2aSendTool({
+			gatewayUrl: config.gateway,
+			gatewayKey: cachedKey(config.credentials, "messaging"),
+			sender: "my-agent", // this agent's registered name
+			recipients: ["stakeholder"],
+		}),
+	],
 });
+const handler = new A2AHandler({ harness, conversation, card, replyTool: "a2a_send_message" });
 ```
 
+- **Replies.** With `replyTool` set, the model sees who sent each message, its ID and how to reply; the tool takes that
+  ID as `reply_to_message_id`. Where a reply goes is stored with the message's task, so it works after a restart. Without
+  `replyTool`, the model sees only the message text.
+- **Sender names are self-reported.** They are context, not proof of identity. Reply chains stop at 10 messages. A sender
+  that waited gets the run's answer, so a separate reply to it is refused.
 - `gatewayKey` is read at each send and never enters the conversation. It is the caller's gateway key, not the
-  administrative key.
-- `recipients` restricts who the model may message; omit it to allow any agent the gateway routes.
-- `observe(outcome)` sees each attempt, `sent` (with the recipient's task ID and state) or `failed` (with the error), for
-  the host's own records. Its errors are ignored, so a failing observer cannot make a delivered message look failed.
+  administrative key. You can pass your own function instead of using the
+  [shared config file](../core/README.md).
+- `recipients` restricts who the model may message, including replies; omit it to allow any agent the gateway routes.
+- `observe(outcome)` sees each attempt, `sent` (with the message ID and the recipient's task ID) or `failed` (with the
+  error), for the host's own records. The model is not given the task ID. Observer errors are ignored, so a failing
+  observer cannot make a delivered message look failed.
 - No automatic retry. A refused or failed send is the tool's error, so the model can decide what to do. The tool is not
   replayed after a crash, because a rerun could deliver the message twice.
 

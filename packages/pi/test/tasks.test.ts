@@ -8,8 +8,8 @@ import {
 	TaskState,
 } from "@a2a-js/sdk";
 import { ServerCallContext } from "@a2a-js/sdk/server";
+import { liteLLMTaskHandler } from "@giant-computer/a2a-core";
 import { test } from "vitest";
-import { gatewayTaskTransport } from "../src/gateway-tasks.ts";
 import { sessionReply } from "../src/session-reply.ts";
 import { sessionTasks } from "../src/tasks.ts";
 
@@ -55,7 +55,7 @@ test("SDK task cancel waits for actual settlement and same store serves gateway 
 		assert.equal(session.busy, true);
 		session.settled(true);
 		assert.equal((await cancellation).status?.state, TaskState.TASK_STATE_CANCELED);
-		const transport = gatewayTaskTransport(tasks.handler);
+		const transport = liteLLMTaskHandler(tasks.handler);
 		const result = await transport(
 			JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tasks/get", params: { id: task.id } }),
 			context(),
