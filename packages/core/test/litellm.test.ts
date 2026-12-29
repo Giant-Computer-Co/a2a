@@ -67,6 +67,7 @@ function gateway(rows: Row[], agents: string[]) {
 		rows,
 		permissions: { agents, vector_stores: ["preserve-me"] } as Record<string, unknown>,
 		creates: 0,
+		patches: 0,
 		outage: false,
 		failGrant: false,
 	};
@@ -89,6 +90,11 @@ function gateway(rows: Row[], agents: string[]) {
 				return;
 			}
 			state.permissions = JSON.parse(body).object_permission;
+			res.end("{}");
+		} else if (req.method === "PATCH") {
+			const row = state.rows.find((candidate) => req.url === `/v1/agents/${candidate.agent_id}`);
+			state.patches++;
+			Object.assign(row!, JSON.parse(body));
 			res.end("{}");
 		} else if (req.method === "DELETE") {
 			state.rows = state.rows.filter((row) => !req.url?.endsWith(row.agent_id));
@@ -359,5 +365,22 @@ test("a withdrawal undone by another process's stale write is repeated", async (
 		await registry.withdraw(agent, undefined);
 		expect(state.rows).toEqual([]);
 		expect(state.permissions.agents).toEqual(["none"]);
+	});
+});
+
+test("publishing again updates a changed description or skills in place, keeping the ID and token", async () => {
+	const { state, route } = gateway([], ["unrelated"]);
+	await withGateway(route, async (registry) => {
+		const saved = await registry.publish(agent, undefined, () => {});
+		await registry.publish(agent, saved, () => {});
+		expect(state.patches).toBe(0);
+		const skills = [{ id: "search", name: "Search", description: "Find", tags: ["books"] }];
+		const again = await registry.publish({ ...agent, description: "New", skills }, saved, () => {});
+		expect(again.id).toBe(saved.id);
+		expect([state.creates, state.patches]).toEqual([1, 1]);
+		expect(state.rows[0]).toMatchObject({
+			agent_card_params: { description: "New", skills, url: "http://agent.example:8766", protocolVersion: "1.0" },
+			static_headers: { Authorization: `Bearer ${agent.token}` },
+		});
 	});
 });

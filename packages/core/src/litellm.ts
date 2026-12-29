@@ -1,6 +1,7 @@
 // Optional LiteLLM integration: task forwarding to the listener, and registration in LiteLLM's A2A registry.
 import { mkdir, rmdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { LegacyJsonRpcTransportHandler } from "@a2a-js/sdk/compat/v0_3/server";
 import { type A2ARequestHandler, JsonRpcTransportHandler, type ServerCallContext } from "@a2a-js/sdk/server";
 
@@ -63,7 +64,8 @@ export type LiteLLMRegistration = { readonly id: string; readonly name: string }
 /** Registration and grant operations against one LiteLLM gateway. */
 export type LiteLLMRegistry = {
 	/**
-	 * Create or adopt the registration, persist ownership, then grant discovery. A grant failure leaves the registration
+	 * Create or adopt the registration, updating a changed description or skills, persist ownership, then grant
+	 * discovery. A grant failure leaves the registration
 	 * owned for a retry, never a second create.
 	 */
 	publish(
@@ -90,7 +92,7 @@ export type LiteLLMRegistry = {
 type AgentRow = {
 	agent_id: string;
 	agent_name: string;
-	agent_card_params?: { url?: string };
+	agent_card_params?: { url?: string; description?: unknown; skills?: unknown };
 	static_headers?: { Authorization?: string };
 };
 type AccessGroup = {
@@ -290,7 +292,13 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 				if (sameName.length !== 1 || !owns(sameName[0], agent) || (saved && saved.id !== sameName[0].agent_id)) {
 					throw new Error("gateway_name_conflict");
 				}
-				registration = { id: sameName[0].agent_id, name: agent.name };
+				const [{ agent_id: id, agent_card_params: card }] = sameName;
+				const { description, skills } = agent;
+				if (card?.description !== description || !isDeepStrictEqual(card.skills, skills)) {
+					const body = { agent_card_params: { ...card, description, skills } };
+					await request(`/v1/agents/${encodeURIComponent(id)}`, { method: "PATCH", signal, body });
+				}
+				registration = { id, name: agent.name };
 			} else {
 				if (saved && rows.some((row) => row.agent_id === saved.id)) throw new Error("gateway_ownership_conflict");
 				const created = (await request("/v1/agents", {

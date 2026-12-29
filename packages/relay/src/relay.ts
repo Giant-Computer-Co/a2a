@@ -96,16 +96,18 @@ function keyCheck(key: string) {
 	};
 }
 
+function isCard(value: unknown): value is AgentRecord["agent_card_params"] {
+	const url = (value as { url?: unknown } | null | undefined)?.url;
+	return typeof value === "object" && typeof url === "string" && URL.canParse(url);
+}
+
 function isNewAgent(value: unknown): value is Parameters<Registry["add"]>[0] {
 	if (typeof value !== "object" || value === null) return false;
 	const { agent_name: name, agent_card_params: card, static_headers: headers } = value as Record<string, unknown>;
 	return (
 		typeof name === "string" &&
 		/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(name) &&
-		typeof card === "object" &&
-		card !== null &&
-		typeof (card as { url?: unknown }).url === "string" &&
-		URL.canParse((card as { url: string }).url) &&
+		isCard(card) &&
 		typeof headers === "object" &&
 		headers !== null &&
 		typeof (headers as { Authorization?: unknown }).Authorization === "string"
@@ -208,9 +210,15 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 				return json(res, 409, { error: `${input.agent_name} is already registered` });
 			return json(res, 200, listed(await registry.add(input)));
 		}
-		const remove = /^\/v1\/agents\/([^/]+)$/.exec(path);
-		if (remove && req.method === "DELETE") {
-			return (await registry.remove(decodeURIComponent(remove[1])))
+		const one = /^\/v1\/agents\/([^/]+)$/.exec(path);
+		if (one && req.method === "PATCH") {
+			const card = (JSON.parse(await readBody(req)) as { agent_card_params?: unknown } | null)?.agent_card_params;
+			if (!isCard(card)) return json(res, 400, { error: "Expected agent_card_params.url" });
+			const updated = await registry.update(decodeURIComponent(one[1]), card);
+			return updated ? json(res, 200, listed(updated)) : json(res, 404, { error: "Not found" });
+		}
+		if (one && req.method === "DELETE") {
+			return (await registry.remove(decodeURIComponent(one[1])))
 				? json(res, 200, { deleted: true })
 				: json(res, 404, { error: "Not found" });
 		}
