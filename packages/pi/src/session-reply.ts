@@ -11,6 +11,7 @@ export function sessionReply(
 	waitForCancelledSettlement = false,
 ) {
 	const contextId = randomUUID();
+	let closed = false;
 	let pending:
 		| {
 				finish(error?: Error): void;
@@ -31,6 +32,7 @@ export function sessionReply(
 			return pending !== undefined && !pending.answered;
 		},
 		async reply(text: string, suppliedContext: string | undefined, signal: AbortSignal) {
+			if (closed) throw new Error("Pi session closed");
 			if (pending || !actions.isIdle()) throw new Error("Pi is busy");
 			if (suppliedContext !== undefined && suppliedContext !== contextId) throw new Error("Unknown contextId");
 			if (signal.aborted) throw new Error("Client disconnected");
@@ -102,9 +104,11 @@ export function sessionReply(
 							: undefined),
 				);
 		},
-		close() {
+		/** Fail the caller now. Without `abort`, the turn keeps running: a tool in it may be what is closing this. */
+		close({ abort = true } = {}) {
+			closed = true;
 			pending?.finish(new Error("Pi session closed"));
-			if (pending) actions.abort();
+			if (pending && abort) actions.abort();
 			pending = undefined;
 		},
 	};

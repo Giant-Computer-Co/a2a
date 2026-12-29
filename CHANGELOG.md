@@ -4,6 +4,10 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-29
+
+- Fixed `a2a_deregister` hanging when a session calls it while answering another agent's message ([#7](https://github.com/Giant-Computer-Co/a2a/issues/7)). The sender gets an error, and the turn continues.
+
 ## [0.1.4] - 2026-12-29
 
 - Fixed sends failing with `Unknown contextId` after the receiving session restarted or registered again ([#5](https://github.com/Giant-Computer-Co/a2a/issues/5)).

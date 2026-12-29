@@ -6,7 +6,7 @@ A [Pi](https://pi.dev) extension that lets sessions message each other through a
 
 ```sh
 mkdir -p ~/.local/share/a2a && cd ~/.local/share/a2a && npm init -y
-npm install --ignore-scripts --legacy-peer-deps ./giant-computer-a2a-pi-0.1.4.tgz
+npm install --ignore-scripts --legacy-peer-deps ./giant-computer-a2a-pi-0.1.5.tgz
 pi install ~/.local/share/a2a/node_modules/@giant-computer/a2a-pi
 ```
 
