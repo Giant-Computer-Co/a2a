@@ -18,6 +18,8 @@ export type Registry = {
 	list(): readonly AgentRecord[];
 	byName(name: string): AgentRecord | undefined;
 	add(agent: NewAgent): Promise<AgentRecord>;
+	/** Replace an agent's card fields. Its name and token stay. */
+	update(id: string, card: AgentRecord["agent_card_params"]): Promise<AgentRecord | undefined>;
 	remove(id: string): Promise<boolean>;
 	grants(): readonly string[];
 	setGrants(agents: readonly string[]): Promise<void>;
@@ -71,6 +73,13 @@ export async function openRegistry(file?: string): Promise<Registry> {
 			}
 			const record = { ...agent, agent_id: randomUUID() };
 			await save({ ...state, agents: [...state.agents, record] });
+			return record;
+		},
+		async update(id, card) {
+			const agent = state.agents.find((existing) => existing.agent_id === id);
+			if (!agent) return undefined;
+			const record = { ...agent, agent_card_params: card };
+			await save({ ...state, agents: state.agents.map((existing) => (existing === agent ? record : existing)) });
 			return record;
 		},
 		async remove(id) {

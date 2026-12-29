@@ -25,7 +25,7 @@ Chord and Pi Schema. The host chooses its Durable storage backend:
 
 ```sh
 npm install --ignore-scripts \
-  ./giant-computer-a2a-durable-0.1.6.tgz \
+  ./giant-computer-a2a-durable-0.1.7.tgz \
   @earendil-works/pi-durable@1.10.0 @earendil-works/chord@1.10.0 @earendil-works/pi-schema@1.10.0
 ```
 
@@ -254,7 +254,7 @@ This uses LiteLLM's **administrative** key. Run it as an operator step, never fr
 a model-callable tool or with the key inside the agent's reach.
 
 - `publish` creates the registration, or adopts an existing one only when its
-  name, URL and token all match. It persists ownership before granting, so a
+  name, URL and token all match. It updates a changed description or skills in place. It persists ownership before granting, so a
   failed grant is retried without creating a duplicate.
 - Grants are read, modified and written, preserving other permissions. LiteLLM
   offers no atomic append: registrars updating the same team must run one at a

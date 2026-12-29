@@ -355,12 +355,18 @@ test("the real gateway registrar publishes, re-publishes and withdraws an agent 
 	const first = await registry.publish(agent, undefined, (value) => {
 		saved = value;
 	});
-	const again = await registry.publish(agent, saved, () => {});
+	const again = await registry.publish({ ...agent, description: "updated" }, saved, () => {});
 	assert.equal(again.id, first.id);
+	const unusable = await fetch(`${relay.url}/v1/agents/${first.id}`, {
+		method: "PATCH",
+		headers: registrar,
+		body: JSON.stringify({ agent_card_params: { description: "no address" } }),
+	});
+	assert.equal(unusable.status, 400);
 	const card = (await (
 		await fetch(`${relay.url}/a2a/demo-registrar/.well-known/agent-card.json`, { headers: caller })
-	).json()) as { name: string };
-	assert.equal(card.name, "demo-registrar");
+	).json()) as { name: string; description: string };
+	assert.deepEqual([card.name, card.description], ["demo-registrar", "updated"]);
 	await registry.withdraw(agent, saved);
 	assert.equal(
 		(await fetch(`${relay.url}/a2a/demo-registrar/.well-known/agent-card.json`, { headers: caller })).status,

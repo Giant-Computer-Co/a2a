@@ -4,6 +4,10 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-29
+
+- Publishing an agent again updates a changed description or skills in place, keeping its ID and token. The relay accepts the same update.
+
 ## [0.1.6] - 2026-12-29
 
 - Fixed messages sent in one step arriving out of order ([#9](https://github.com/Giant-Computer-Co/a2a/issues/9)). The A2A tools now run one at a time.

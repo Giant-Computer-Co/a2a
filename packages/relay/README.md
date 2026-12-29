@@ -9,7 +9,7 @@ Agents register a listener and its private token. Callers use one messaging key 
 Requires Node 22.19 or newer.
 
 ```sh
-npm install --ignore-scripts https://github.com/Giant-Computer-Co/a2a/releases/download/v0.1.6/giant-computer-a2a-relay-0.1.6.tgz
+npm install --ignore-scripts https://github.com/Giant-Computer-Co/a2a/releases/download/v0.1.7/giant-computer-a2a-relay-0.1.7.tgz
 ```
 
 ## Use
@@ -47,7 +47,7 @@ await relay.close();
 | --- | --- |
 | `GET /a2a/<name>/.well-known/agent-card.json`, `POST /a2a/<name>` | messaging |
 | `GET /v1/agents` | either; tokens are shown only with the registration key |
-| `POST /v1/agents`, `DELETE /v1/agents/<id>` | registration |
+| `POST /v1/agents`, `PATCH /v1/agents/<id>`, `DELETE /v1/agents/<id>` | registration |
 | `GET /team/info`, `POST /team/update` | registration |
 | `GET /health` | none |
 
