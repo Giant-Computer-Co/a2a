@@ -1,7 +1,7 @@
 import { createSocket } from "node:dgram";
 import { BlockList, isIPv4 } from "node:net";
 import { networkInterfaces } from "node:os";
-import { type A2AConfig, bareOrigin } from "@giant-computer/a2a-core";
+import { type A2AConfig, bareOrigin } from "./config.ts";
 
 // Ask the kernel for the source address it would use. UDP connect sends no payload.
 async function registryRoute(registry: string) {

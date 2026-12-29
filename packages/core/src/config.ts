@@ -16,6 +16,8 @@ export type A2AConfig = {
 	accessGroupId?: string;
 	/** The gateway runs in Docker on this machine, at 127.0.0.1:4000. */
 	localDocker: boolean;
+	/** Program that makes this machine's listeners reachable, when only its host can. See `a2a-pi`. */
+	callbackCommand?: readonly string[];
 	credentials: CredentialProvider;
 };
 
@@ -49,7 +51,8 @@ export function loadConfig(path = configPath()): A2AConfig {
 /** Check a configuration. Errors name the setting, never its value. Unknown settings are refused, to catch typos. */
 export function parseConfig(value: unknown): A2AConfig {
 	const config = object(value, "config");
-	known(config, "config", ["gateway", "registry", "teamId", "accessGroupId", "localDocker", "credentials"]);
+	const settings = ["gateway", "registry", "teamId", "accessGroupId", "localDocker", "callbackCommand", "credentials"];
+	known(config, "config", settings);
 	const localDocker = config.localDocker ?? false;
 	if (typeof localDocker !== "boolean") fail("localDocker", "true or false");
 	if (localDocker && (config.gateway !== undefined || config.registry !== undefined)) {
@@ -66,6 +69,8 @@ export function parseConfig(value: unknown): A2AConfig {
 		teamId: optionalText(config.teamId, "teamId"),
 		accessGroupId: optionalText(config.accessGroupId, "accessGroupId"),
 		localDocker,
+		callbackCommand:
+			config.callbackCommand === undefined ? undefined : command(config.callbackCommand, "callbackCommand"),
 		credentials: credentials(config.credentials),
 	};
 }

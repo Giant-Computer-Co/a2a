@@ -1,5 +1,5 @@
-import { type A2AConfig, cachedKey, loadConfig } from "@giant-computer/a2a-core";
-import { sessionListener } from "./network.ts";
+import { type A2AConfig, cachedKey, loadConfig, sessionListener } from "@giant-computer/a2a-core";
+import { commandCallback } from "./callback.ts";
 
 /** A listener made reachable at an address other than its own, such as through a host's proxy. */
 export type PublishedListener = {
@@ -45,10 +45,22 @@ export function configuredGateway(config: A2AConfig = loadConfig(), env: NodeJS.
 		refreshRejectedKey: true,
 		async registration(signal) {
 			// Check the route first, so a session that cannot be reached never fetches the registration key.
-			const listener = await sessionListener(config, { origin: env.A2A_PI_ORIGIN, port: env.A2A_PI_PORT });
+			const { callbackCommand } = config;
+			const listener = callbackCommand
+				? { host: "127.0.0.1", port: 0 }
+				: await sessionListener(config, { origin: env.A2A_PI_ORIGIN, port: env.A2A_PI_PORT });
 			const { value: adminKey } = await config.credentials.get("registration", signal);
 			const { registry = config.gateway, teamId, accessGroupId } = config;
-			return { registryUrl: registry, listener, teamId, accessGroupId, adminKey };
+			return {
+				registryUrl: registry,
+				listener,
+				teamId,
+				accessGroupId,
+				adminKey,
+				...(callbackCommand && {
+					publishListener: (opened) => commandCallback(callbackCommand, { ...opened, accessGroupId }),
+				}),
+			};
 		},
 	};
 }
