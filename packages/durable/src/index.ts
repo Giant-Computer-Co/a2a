@@ -1,7 +1,7 @@
 // Public entry point: serve a Pi Durable conversation as an A2A agent.
 export { type A2AConfig, type A2ATransport, cachedKey, loadConfig } from "@giant-computer/a2a-core";
 export { type A2ACard, A2AHandler, type A2AHandlerOptions } from "./handler.ts";
-export { type A2AHttpOptions, createA2AHttpHandler, createA2AServer } from "./http.ts";
+export { type A2AHttpOptions, type A2AServed, createA2AHttpHandler, createA2AServer } from "./http.ts";
 export {
 	A2ABinding,
 	A2AExtension,

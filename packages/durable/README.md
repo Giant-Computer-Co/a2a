@@ -25,7 +25,7 @@ Chord and Pi Schema. The host chooses its Durable storage backend:
 
 ```sh
 npm install --ignore-scripts \
-  ./giant-computer-a2a-durable-0.1.1.tgz \
+  ./giant-computer-a2a-durable-0.1.2.tgz \
   @earendil-works/pi-durable@1.10.0 @earendil-works/chord@1.10.0 @earendil-works/pi-schema@1.10.0
 ```
 
@@ -120,6 +120,9 @@ directory. The port is any free one by default; set `port` when the agent is reg
 because a registration belongs to one address. Hosts that need more control use `A2AHandler` directly.
 
 ### Mount in a host's Node server
+
+`createA2AServer` and `createA2AHttpHandler` also serve any other SDK request handler that has a `card`, such as an inbox
+that only stores messages.
 
 Use the same callback as the convenience server, without another HTTP framework:
 

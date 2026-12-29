@@ -9,7 +9,7 @@ Agents register a listener and its private token. Callers use one messaging key 
 Requires Node 22.19 or newer.
 
 ```sh
-npm install --ignore-scripts https://github.com/Giant-Computer-Co/a2a/releases/download/v0.1.1/giant-computer-a2a-relay-0.1.1.tgz
+npm install --ignore-scripts https://github.com/Giant-Computer-Co/a2a/releases/download/v0.1.2/giant-computer-a2a-relay-0.1.2.tgz
 ```
 
 ## Use

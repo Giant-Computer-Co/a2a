@@ -247,7 +247,7 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 		remove,
 
 		async publish(agent, saved, persist, signal) {
-			if (!reachable(new URL(agent.listener), url)) throw new Error("gateway_listener_invalid");
+			if (!reachableListener(new URL(agent.listener), url)) throw new Error("gateway_listener_invalid");
 			if (
 				!agentName.test(agent.name) ||
 				!agent.description.trim() ||
@@ -307,7 +307,7 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 }
 
 /** Whether the gateway can forward to a listener. Loopback works only when the gateway is on the same machine. */
-function reachable(listener: URL, gateway: URL): boolean {
+export function reachableListener(listener: URL, gateway: URL): boolean {
 	const loopback = (host: string) => host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
 	return (
 		["http:", "https:"].includes(listener.protocol) &&
