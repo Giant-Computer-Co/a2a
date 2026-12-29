@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "vitest";
 import { createA2AClient, gatewayTarget } from "../src/client.ts";
 
-test("outbound client authenticates and preserves context for follow-ups", async () => {
+test("outbound client authenticates and sends no context ID", async () => {
 	const messages: Array<{ contextId?: string; parts: Array<{ text: string }> }> = [];
 	const server = createServer(async (req, res) => {
 		assert.equal(req.headers.authorization, "Bearer test-key");
@@ -57,7 +57,7 @@ test("outbound client authenticates and preserves context for follow-ups", async
 		assert.equal((await client.send("peer", "Hi", { wait: true })).text, "Peer answer");
 		assert.equal((await client.send("peer", "Again")).text, "Peer answer");
 		assert.equal(messages[0].contextId, undefined);
-		assert.equal(messages[1].contextId, "peer-context");
+		assert.equal(messages[1].contextId, undefined);
 		const controller = new AbortController();
 		controller.abort();
 		await assert.rejects(client.send("peer", "cancelled", { signal: controller.signal }));

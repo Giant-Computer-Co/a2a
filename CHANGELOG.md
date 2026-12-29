@@ -4,6 +4,10 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-29
+
+- Fixed sends failing with `Unknown contextId` after the receiving session restarted or registered again ([#5](https://github.com/Giant-Computer-Co/a2a/issues/5)).
+
 ## [0.1.3] - 2026-12-28
 
 - New `callbackCommand` setting: a program that makes a session reachable on machines whose address only their host knows, such as VMs.

@@ -23,7 +23,10 @@ export type SendResult = {
 	taskId?: string;
 };
 
-/** Calls one registered agent; remembers conversation IDs for follow-ups. Never replays RPCs. */
+/**
+ * Calls registered agents. Never replays RPCs. It sends no context ID: each agent has one shared conversation, and a
+ * visible session's ID changes whenever it registers again, so a remembered one would be refused.
+ */
 export function createA2AClient(
 	baseUrl: string,
 	getKey: (signal?: AbortSignal, rejected?: string) => string | Promise<string>,
@@ -33,7 +36,6 @@ export function createA2AClient(
 	if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
 		throw new Error("Expected an HTTP gateway URL without credentials");
 	}
-	const contexts = new Map<string, string>();
 	let busy = false;
 	async function authenticatedFetch(input: URL | Request, init: RequestInit, signal: AbortSignal) {
 		const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -111,7 +113,6 @@ export function createA2AClient(
 						message: {
 							role: "ROLE_USER",
 							messageId,
-							contextId: contexts.get(agent),
 							parts: [{ text }],
 							...(options.envelope ? { metadata: { [envelopeKey]: options.envelope } } : {}),
 						},
@@ -119,7 +120,6 @@ export function createA2AClient(
 					}),
 				);
 				if ("id" in result) {
-					contexts.set(agent, result.contextId);
 					const state = result.status?.state;
 					if (state === TaskState.TASK_STATE_COMPLETED)
 						return {
@@ -143,7 +143,6 @@ export function createA2AClient(
 				) {
 					throw new Error("Expected an A2A text Message response");
 				}
-				contexts.set(agent, result.contextId);
 				return { messageId, text: result.parts.map((part) => part.content?.value).join("\n") };
 			} finally {
 				if (wait) busy = false;

@@ -41,9 +41,7 @@ export type A2ASendOutcome =
  */
 export function a2aSendTool(options: A2ASendOptions) {
 	const { sender } = options;
-	// Checks the URL now, so a bad one fails at startup. A new client per send keeps no conversation between sends.
-	const client = () => createA2AClient(options.gatewayUrl, options.gatewayKey, true);
-	client();
+	const client = createA2AClient(options.gatewayUrl, options.gatewayKey, true);
 	return defineTool({
 		name: options.name ?? "a2a_send_message",
 		description:
@@ -74,7 +72,7 @@ export function a2aSendTool(options: A2ASendOptions) {
 			};
 			let sent: SendResult;
 			try {
-				sent = await client().send(agent, message, {
+				sent = await client.send(agent, message, {
 					envelope: { hops, ...(sender ? { sender } : {}), ...(replyTo ? { replyTo } : {}) },
 					signal: AbortSignal.timeout(30_000),
 				});

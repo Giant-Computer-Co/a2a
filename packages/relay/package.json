@@ -1,6 +1,6 @@
 {
 	"name": "@giant-computer/a2a-relay",
-	"version": "0.1.3",
+	"version": "0.1.4",
 	"description": "Small A2A relay for agents on one machine or a trusted network",
 	"license": "MIT",
 	"type": "module",
