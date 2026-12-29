@@ -54,6 +54,8 @@ export function a2aSendTool(options: A2ASendOptions) {
 		}),
 		// A rerun after a crash could deliver the message twice.
 		replay: "unsafe",
+		// Messages sent in one step must arrive in the order written.
+		executionMode: "sequential",
 		async execute({ agent: named, message, reply_to_message_id: replyTo }, api, context) {
 			const { agent, hops } =
 				replyTo === undefined

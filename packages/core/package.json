@@ -1,6 +1,6 @@
 {
 	"name": "@giant-computer/a2a-core",
-	"version": "0.1.5",
+	"version": "0.1.6",
 	"description": "Messaging, registration, configuration and credentials shared by the A2A packages",
 	"license": "MIT",
 	"type": "module",

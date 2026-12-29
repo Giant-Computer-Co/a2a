@@ -57,6 +57,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 		defineTool({
 			name: "a2a_register",
 			label: "Register this agent",
+			executionMode: "sequential", // Calls made together must take effect in the order written.
 			description:
 				"Join the A2A network as this visible pi session. Starts its listener, creates its card and lets other agents discover it. Name defaults to machine-repo-branch-random; optionally override it. Supply description and skills; existing names are never overwritten.",
 			parameters: Type.Object({
@@ -153,6 +154,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 		defineTool({
 			name: "a2a_list_agents",
 			label: "List agents",
+			executionMode: "sequential", // Calls made together must take effect in the order written.
 			description: "Discover agents on the A2A network and their skills. No registration required.",
 			parameters: Type.Object({}),
 			async execute(_id, _params, signal) {
@@ -165,6 +167,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 		defineTool({
 			name: "a2a_send_message",
 			label: "Send message to agent",
+			executionMode: "sequential", // Calls made together must take effect in the order written.
 			description:
 				"Send a text message to another agent. By default returns once the agent accepts it, without an answer; a reply arrives later as a new message if this session is registered. Set wait to true to block for the answer, for example when this session is not registered or the agent cannot send messages. To answer a received message, pass its reply_to_message_id.",
 			parameters: Type.Object({
@@ -204,6 +207,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 		defineTool({
 			name: "a2a_deregister",
 			label: "Deregister this agent",
+			executionMode: "sequential", // Calls made together must take effect in the order written.
 			description:
 				"Leave the A2A network: remove this runtime's registration/grant and stop its listener. Pi keeps running. Safe to repeat.",
 			parameters: Type.Object({}),

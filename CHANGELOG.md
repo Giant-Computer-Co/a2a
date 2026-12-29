@@ -4,6 +4,11 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-29
+
+- Fixed messages sent in one step arriving out of order ([#9](https://github.com/Giant-Computer-Co/a2a/issues/9)). The A2A tools now run one at a time.
+- Fixed agents being listed but unreachable when another process registered at the same moment ([#10](https://github.com/Giant-Computer-Co/a2a/issues/10)). Registering takes one to two seconds longer, to check that the grant stayed.
+
 ## [0.1.5] - 2026-12-29
 
 - Fixed `a2a_deregister` hanging when a session calls it while answering another agent's message ([#7](https://github.com/Giant-Computer-Co/a2a/issues/7)). The sender gets an error, and the turn continues.

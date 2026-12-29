@@ -40,6 +40,7 @@ async function open(storage: Storage, options: { replyTool?: string; recipients?
 		let body = "";
 		for await (const chunk of req) body += chunk;
 		const { id, params } = JSON.parse(body);
+		if (params.message.parts[0].text === "slow") await new Promise((resolve) => setTimeout(resolve, 200));
 		sent.push({ url: req.url!, message: params.message });
 		const task = { id: "9", contextId: "peer-context", status: { state: "TASK_STATE_WORKING" } };
 		res.end(JSON.stringify({ jsonrpc: "2.0", id, result: { task } }));
@@ -148,4 +149,13 @@ test("without a reply tool, the model sees only the message text", async () => {
 	const { transcript } = await agent.receive(incoming("plain", { sender: "peer", hops: 1 }), done);
 	expect(transcript).toContain("Any news?");
 	expect(transcript).not.toContain("agent-message");
+});
+
+test("messages sent in one step are delivered in the order they were written", async () => {
+	const agent = await open(new MemoryStorage());
+	onTestFinished(agent.close);
+	const call = (message: string) => fauxToolCall("a2a_send_message", { agent: "peer", message });
+	const both = fauxAssistantMessage([call("slow"), call("second")], { stopReason: "toolUse" });
+	await agent.receive(incoming("go"), both, done);
+	expect(agent.sent.map((sent) => sent.message.parts[0].text)).toEqual(["slow", "second"]);
 });
