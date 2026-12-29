@@ -169,7 +169,8 @@ export function sessionTasks(
 		handler,
 		async close() {
 			closed = true;
-			await Promise.all(
+			// A task can finish by itself meanwhile, which makes canceling it an error.
+			await Promise.allSettled(
 				[...controllers.keys()].map((id) =>
 					handler.cancelTask(CancelTaskRequest.fromJSON({ id }), new ServerCallContext()),
 				),

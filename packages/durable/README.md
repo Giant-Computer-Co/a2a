@@ -25,7 +25,7 @@ Chord and Pi Schema. The host chooses its Durable storage backend:
 
 ```sh
 npm install --ignore-scripts \
-  ./giant-computer-a2a-durable-0.1.4.tgz \
+  ./giant-computer-a2a-durable-0.1.5.tgz \
   @earendil-works/pi-durable@1.10.0 @earendil-works/chord@1.10.0 @earendil-works/pi-schema@1.10.0
 ```
 

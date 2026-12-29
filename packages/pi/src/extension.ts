@@ -35,11 +35,12 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 		const active = pi.getActiveTools().filter((name) => !participantTools.includes(name));
 		pi.setActiveTools(registration.registered && !stopping ? [...active, ...participantTools] : active);
 	}
-	async function closeListener() {
+	async function closeListener(options: { abort: boolean }) {
+		// First, or closing the server would wait for a turn that may itself be waiting for this.
+		conversation?.close(options);
 		await route?.close();
 		route = undefined;
 		await server?.close();
-		conversation?.close();
 		server = undefined;
 		conversation = undefined;
 		client = undefined;
@@ -139,7 +140,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 					const result = await work;
 					return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
 				} catch (error) {
-					if (!registration.registered) await closeListener();
+					if (!registration.registered) await closeListener({ abort: false });
 					throw error;
 				} finally {
 					changing = false;
@@ -210,7 +211,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 				if (stopping || changing) throw new Error("Registration state is changing; wait for it to finish");
 				changing = true;
 				work = registration.deregister(signal).then(async () => {
-					await closeListener();
+					await closeListener({ abort: false });
 					updateTools();
 				});
 				try {
@@ -260,7 +261,7 @@ function install(pi: ExtensionAPI, gateway: () => Gateway): void {
 	pi.on("session_shutdown", async (_event, ctx) => {
 		stopping = true;
 		await work?.catch(() => undefined);
-		await closeListener();
+		await closeListener({ abort: true });
 		try {
 			await registration.deregister();
 		} catch {
