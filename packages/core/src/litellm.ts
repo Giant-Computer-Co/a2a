@@ -1,5 +1,6 @@
 // Optional LiteLLM integration: task forwarding to the listener, and registration in LiteLLM's A2A registry.
 import { mkdir, rmdir } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { LegacyJsonRpcTransportHandler } from "@a2a-js/sdk/compat/v0_3/server";
 import { type A2ARequestHandler, JsonRpcTransportHandler, type ServerCallContext } from "@a2a-js/sdk/server";
 
@@ -42,6 +43,8 @@ export type LiteLLMConfig = {
 	readonly accessGroupId?: string;
 	/** Directory created as a lock while grants are rewritten, to coordinate separate processes. */
 	readonly grantLockDirectory?: string;
+	/** How long to wait before checking that another process has not overwritten a new grant. Default 1000 ms. */
+	readonly settleMs?: number;
 };
 
 /** The agent to register: its listener's base URL, which LiteLLM forwards to, and the listener token. */
@@ -184,15 +187,14 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 		return request("/team/update", { method: "POST", body, signal });
 	};
 
-	// LiteLLM replaces the whole grant list, so read, modify, write and verify, one at a time.
-	// `id` undefined changes no agent and only closes an open team.
-	const setGrant = (id: string | undefined, granted: boolean, signal?: AbortSignal): Promise<void> => {
-		if (!teamId) return Promise.resolve();
+	// LiteLLM replaces the whole grant list, so read, modify, write and verify, one at a time in this process.
+	// `id` undefined changes no agent and only closes an open team. False means the list then lacked the change.
+	const tryGrant = (id: string | undefined, granted: boolean, signal?: AbortSignal): Promise<boolean> => {
 		const update = grantQueue.then(() =>
 			locked(async () => {
 				const { permissions, agents: existing, open } = await readGrants(signal);
 				// An open team is always rewritten, even when the grant is already as asked.
-				if (!open && (id === undefined || existing.includes(id) === granted)) return;
+				if (!open && (id === undefined || existing.includes(id) === granted)) return true;
 				const agents =
 					id === undefined || existing.includes(id) === granted
 						? existing
@@ -201,20 +203,46 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 							: existing.filter((agent) => agent !== id);
 				await writeGrants(agents, permissions, signal);
 				const saved = await readGrants(signal);
-				if (
-					saved.open ||
-					!agents.every((agent) => saved.agents.includes(agent)) ||
-					(id !== undefined && !granted && saved.agents.includes(id))
-				) {
-					throw new Error("gateway_grant_failed");
-				}
+				return (
+					!saved.open &&
+					agents.every((agent) => saved.agents.includes(agent)) &&
+					(id === undefined || granted || !saved.agents.includes(id))
+				);
 			}),
 		);
-		grantQueue = update.catch(() => undefined);
+		grantQueue = update.then(
+			() => undefined,
+			() => undefined,
+		);
 		return update;
 	};
 
-	const locked = async (change: () => Promise<void>) => {
+	// Another process may write a list it read before our change. Waiting a varying time stops two from colliding again.
+	const settle = (signal?: AbortSignal) =>
+		delay((config.settleMs ?? 1_000) * (1 + Math.random()), undefined, { signal });
+
+	const setGrant = async (id: string | undefined, granted: boolean, signal?: AbortSignal): Promise<void> => {
+		if (!teamId) return;
+		for (let attempt = 1; !(await tryGrant(id, granted, signal)); attempt++) {
+			if (attempt === 5) throw new Error("gateway_grant_failed");
+			await settle(signal);
+		}
+	};
+
+	/** Grant, then check once other writers have had time to finish: without it the agent is listed but unreachable. */
+	const grant = async (id: string, signal?: AbortSignal): Promise<void> => {
+		if (!teamId) return;
+		for (let attempt = 1; attempt <= 5; attempt++) {
+			const { agents, open } = await readGrants(signal);
+			if (!open && agents.includes(id)) return;
+			await setGrant(id, true, signal);
+			await settle(signal);
+		}
+		const { agents, open } = await readGrants(signal);
+		if (open || !agents.includes(id)) throw new Error("gateway_grant_failed");
+	};
+
+	const locked = async <T>(change: () => Promise<T>): Promise<T> => {
 		const directory = config.grantLockDirectory;
 		if (!directory) return change();
 		try {
@@ -223,7 +251,7 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 			throw new Error("gateway_grant_locked");
 		}
 		try {
-			await change();
+			return await change();
 		} finally {
 			await rmdir(directory);
 		}
@@ -292,7 +320,7 @@ export function liteLLMRegistry(config: LiteLLMConfig): LiteLLMRegistry {
 				registration = { id: created.agent_id, name: agent.name };
 			}
 			await persist(registration);
-			await setGrant(registration.id, true, signal);
+			await grant(registration.id, signal);
 			return registration;
 		},
 

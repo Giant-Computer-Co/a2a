@@ -31,7 +31,7 @@ async function session() {
 	const register = () => call("a2a_register", { name: "me", description: "d", skills: [] });
 	await register();
 	onTestFinished(() => relay.close());
-	return { relay, state, received, call, register, client: createA2AClient(relay.url, () => "m") };
+	return { relay, state, tools, received, call, register, client: createA2AClient(relay.url, () => "m") };
 }
 
 const soon = <T>(work: Promise<T>) =>
@@ -51,4 +51,9 @@ test("deregistering while answering a message finishes, without aborting the tur
 	assert.equal((await client.list()).length, 1);
 	await soon(call("a2a_deregister"));
 	assert.equal(received.length, 1);
+});
+
+test("calls made together run in the order they were written", async () => {
+	const { tools } = await session();
+	for (const [name, tool] of tools) assert.equal(tool.executionMode, "sequential", name);
 });

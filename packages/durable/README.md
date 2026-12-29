@@ -25,7 +25,7 @@ Chord and Pi Schema. The host chooses its Durable storage backend:
 
 ```sh
 npm install --ignore-scripts \
-  ./giant-computer-a2a-durable-0.1.5.tgz \
+  ./giant-computer-a2a-durable-0.1.6.tgz \
   @earendil-works/pi-durable@1.10.0 @earendil-works/chord@1.10.0 @earendil-works/pi-schema@1.10.0
 ```
 
@@ -259,7 +259,8 @@ a model-callable tool or with the key inside the agent's reach.
 - Grants are read, modified and written, preserving other permissions. LiteLLM
   offers no atomic append: registrars updating the same team must run one at a
   time. Updates in one process already do; the optional lock directory
-  coordinates processes that share it.
+  coordinates processes that share it. Without one, `publish` waits a moment and
+  restores a grant that another process overwrote.
 - Grants fail closed. LiteLLM reads a missing or empty agents list as "every
   agent", so a list that would become empty is written as `["none"]`, and a grant
   that reads back empty fails with `gateway_grant_failed`. `publish` and

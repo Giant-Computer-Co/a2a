@@ -51,6 +51,7 @@ async function withGateway(
 			url,
 			adminKey: () => "private-sentinel",
 			...grants,
+			settleMs: 5,
 			grantLockDirectory: join(dir, "grant-lock"),
 		});
 		await use(registry, url);
@@ -285,7 +286,7 @@ test("concurrent registrations in one process keep every grant without a lock di
 	};
 	await withGateway(numbered, async (_, url) => {
 		const publish = (name: string) =>
-			liteLLMRegistry({ url, adminKey: () => "private-sentinel", teamId: "team" }).publish(
+			liteLLMRegistry({ url, adminKey: () => "private-sentinel", teamId: "team", settleMs: 5 }).publish(
 				{ ...agent, name },
 				undefined,
 				() => {},
@@ -326,5 +327,37 @@ test("refuses agents the gateway could not list or reach", async () => {
 			"gateway_listener_invalid",
 		);
 		expect(state.creates).toBe(1);
+	});
+});
+
+test("a grant erased by another process's stale write is restored, keeping that process's grant", async () => {
+	const { state, route } = gateway([], ["unrelated"]);
+	let raced = false;
+	const rival: Route = (req, res, body) => {
+		route(req, res, body);
+		// The rival read the list before our write, and writes just after we verified ours.
+		const verified = req.url?.startsWith("/team/info") && (state.permissions.agents as string[]).includes("owned-id");
+		if (verified && !raced) {
+			raced = true;
+			state.permissions.agents = ["unrelated", "rival"];
+		}
+	};
+	await withGateway(rival, async (registry) => {
+		await registry.publish(agent, undefined, () => {});
+		expect(state.permissions.agents).toEqual(["unrelated", "rival", "owned-id"]);
+	});
+});
+
+test("a withdrawal undone by another process's stale write is repeated", async () => {
+	const { state, route } = gateway([{ ...owned }], ["unrelated", "owned-id"]);
+	let updates = 0;
+	const raced: Route = (req, res, body) => {
+		route(req, res, body);
+		if (req.url === "/team/update" && ++updates === 1) state.permissions.agents = ["owned-id"];
+	};
+	await withGateway(raced, async (registry) => {
+		await registry.withdraw(agent, undefined);
+		expect(state.rows).toEqual([]);
+		expect(state.permissions.agents).toEqual(["none"]);
 	});
 });
