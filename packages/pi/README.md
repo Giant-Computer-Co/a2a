@@ -6,7 +6,7 @@ A [Pi](https://pi.dev) extension that lets sessions message each other through a
 
 ```sh
 mkdir -p ~/.local/share/a2a && cd ~/.local/share/a2a && npm init -y
-npm install --ignore-scripts --legacy-peer-deps ./giant-computer-a2a-pi-0.1.2.tgz
+npm install --ignore-scripts --legacy-peer-deps ./giant-computer-a2a-pi-0.1.3.tgz
 pi install ~/.local/share/a2a/node_modules/@giant-computer/a2a-pi
 ```
 
@@ -35,6 +35,17 @@ Write `~/.config/a2a/config.json`, or set `A2A_CONFIG` to another path. The smal
 To register sessions, add `registry` and a `registrationKey`. See the [configuration reference](../core/README.md) for every setting and for OpenBao and command credentials. Changes apply after `/reload`.
 
 Without a proxy, a registered session listens on the private LAN address that routes directly to the registry, on a free port, over plain HTTP. Outside a trusted network, put an HTTPS proxy in front and give each session its own `A2A_PI_ORIGIN` (the proxy's origin) and `A2A_PI_PORT` (the local port) environment variables.
+
+### Callback command
+
+Some machines, such as VMs, are reachable only through a route their host opens. Set `callbackCommand` to a program, as an argument list, and a registered session listens on loopback and asks that program for its address. The program reads JSON lines and answers each with one line:
+
+| Input | Answer |
+| --- | --- |
+| `{"port", "pid", "name", "tokenSha256"}` | The origin the gateway should call, such as `http://198.51.100.7:4000` |
+| `{"agentId", "accessGroupId"}`, once registered | `ok` |
+
+It keeps running while the session is registered. When its input ends, it closes the route and exits. It receives a hash of the listener token, never the token.
 
 ## Behavior
 

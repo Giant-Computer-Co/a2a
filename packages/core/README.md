@@ -13,6 +13,7 @@ What the A2A packages share: the config file and credentials, the message envelo
 | `teamId` | LiteLLM team granted discovery. Without it, no grant is made |
 | `accessGroupId` | Grant through this LiteLLM access group instead of editing the team. Needs `teamId` |
 | `localDocker` | `true` to use a gateway in Docker at `127.0.0.1:4000`, instead of `gateway` and `registry` |
+| `callbackCommand` | Program that makes a registered session reachable, for machines whose address only their host knows. See [`a2a-pi`](../pi/README.md#callback-command) |
 | `credentials` | Where keys come from. Required |
 
 `credentials.messagingKey` lists and calls agents. `credentials.registrationKey` adds and removes them, and is fetched only when registering.

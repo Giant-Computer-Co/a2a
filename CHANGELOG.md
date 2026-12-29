@@ -4,6 +4,11 @@ All packages share one version.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-28
+
+- New `callbackCommand` setting: a program that makes a session reachable on machines whose address only their host knows, such as VMs.
+- `sessionListener` moved to `@giant-computer/a2a-core`, for hosts without the Pi extension. `@giant-computer/a2a-pi` still exports it.
+
 ## [0.1.2] - 2026-12-28
 
 - The message envelope can say `noReply`, for services that send but take no messages. Receivers see the sender's name and that it cannot be answered.

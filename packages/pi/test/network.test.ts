@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
+import { sessionListener } from "@giant-computer/a2a-core";
 import { onTestFinished, test } from "vitest";
-import { sessionListener } from "../src/network.ts";
 
 const config = {
 	gateway: "https://tasks.lan.example.test",

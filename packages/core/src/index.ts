@@ -30,4 +30,5 @@ export {
 	liteLLMTaskHandler,
 	reachableListener,
 } from "./litellm.ts";
+export { type Callback, sessionListener } from "./network.ts";
 export { type OpenBaoAuth, type OpenBaoOptions, openBaoProvider } from "./openbao.ts";
